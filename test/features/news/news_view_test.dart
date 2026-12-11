@@ -1,5 +1,5 @@
 import 'package:astrea_animelist/features/news/data/mal_news_feed.dart';
-import 'package:astrea_animelist/features/news/presentation/news_screen.dart';
+import 'package:astrea_animelist/features/news/presentation/news_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,7 +19,7 @@ ${item('4', "Original TV Anime 'Shirobako' Gets Live-Action Movie in Spring 2027
 void main() {
   testWidgets('muestra solo anuncios y permite ver las descartadas', (tester) async {
     final client = MockClient((_) async => http.Response(feed, 200));
-    await tester.pumpWidget(MaterialApp(home: NewsScreen(feed: MalNewsFeed(client: client))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: NewsView(feed: MalNewsFeed(client: client)))));
     await tester.pumpAndSettle();
 
     expect(find.text("Manga 'Black Night Parade' Gets TV Anime in 2027"), findsOneWidget);
@@ -42,7 +42,7 @@ void main() {
   testWidgets('muestra error y permite reintentar', (tester) async {
     var calls = 0;
     final client = MockClient((_) async => ++calls == 1 ? http.Response('', 503) : http.Response(feed, 200));
-    await tester.pumpWidget(MaterialApp(home: NewsScreen(feed: MalNewsFeed(client: client))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: NewsView(feed: MalNewsFeed(client: client)))));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('No se pudieron cargar'), findsOneWidget);

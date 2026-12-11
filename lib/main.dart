@@ -1,22 +1,123 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import 'features/news/presentation/news_screen.dart';
+import 'app/app_services.dart';
+import 'app/theme.dart';
+import 'features/announcements/presentation/announcements_screen.dart';
+import 'features/list/presentation/my_list_screen.dart';
+import 'features/seasons/presentation/seasons_screen.dart';
+import 'features/settings/settings_screen.dart';
 
-void main() {
-  runApp(const AstreaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final services = await AppServices.create();
+  runApp(AstreaApp(services: services));
 }
 
 class AstreaApp extends StatelessWidget {
-  const AstreaApp({super.key});
+  const AstreaApp({super.key, required this.services});
+
+  final AppServices services;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Astrea AnimeList',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
-      darkTheme: ThemeData(colorSchemeSeed: Colors.indigo, brightness: Brightness.dark),
-      home: const NewsScreen(),
+    return AppScope(
+      services: services,
+      child: ValueListenableBuilder(
+        valueListenable: services.themeMode,
+        builder: (context, themeMode, _) => MaterialApp(
+          title: 'Astrea AnimeList',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeMode,
+          home: const HomeShell(),
+        ),
+      ),
+    );
+  }
+}
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  static const _announcementsTab = 2;
+
+  int _index = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    final services = AppScope.of(context);
+    unawaited(services.refreshInBackground());
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(services.refreshInBackground()));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _select(int index) {
+    // Al salir de Avisos, lo que se vio deja de marcarse como nuevo.
+    if (_index == _announcementsTab && index != _announcementsTab) {
+      unawaited(AppScope.of(context).db.markAnnouncementsSeen());
+    }
+    setState(() => _index = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final db = AppScope.of(context).db;
+    return Scaffold(
+      body: IndexedStack(
+        index: _index,
+        children: const [MyListScreen(), SeasonsScreen(), AnnouncementsScreen(), SettingsScreen()],
+      ),
+      bottomNavigationBar: StreamBuilder(
+        stream: db.watchUnseenAnnouncements(),
+        builder: (context, snapshot) {
+          final unseen = snapshot.data ?? 0;
+          return NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: _select,
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.bookmarks_outlined),
+                selectedIcon: Icon(Icons.bookmarks),
+                label: 'Mi lista',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.calendar_month_outlined),
+                selectedIcon: Icon(Icons.calendar_month),
+                label: 'Temporadas',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: unseen > 0,
+                  label: Text('$unseen'),
+                  child: const Icon(Icons.campaign_outlined),
+                ),
+                selectedIcon: const Icon(Icons.campaign),
+                label: 'Avisos',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(Icons.settings),
+                label: 'Ajustes',
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
