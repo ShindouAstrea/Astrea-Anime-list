@@ -26,12 +26,14 @@ class MyListRepository {
   Future<void> addById(int animeId, {ListStatus status = ListStatus.planToWatch}) async {
     final existing = await _db.entry(animeId);
     if (existing != null && !existing.deleted) return;
+    // Agregarlo como completado es haber visto todos los episodios.
+    final episodes = status == ListStatus.completed ? (await _db.anime(animeId))?.numEpisodes : null;
     await _db.saveEntry(
       ListEntriesCompanion.insert(
         animeId: Value(animeId),
         status: status,
         score: const Value(0),
-        episodesWatched: const Value(0),
+        episodesWatched: Value(episodes ?? 0),
         isRewatching: const Value(false),
         updatedAt: _clock().toUtc(),
         pendingSync: const Value(true),

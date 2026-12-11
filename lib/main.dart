@@ -52,18 +52,31 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   late final AppLifecycleListener _lifecycle;
 
+  late final AppServices _services;
+
   @override
   void initState() {
     super.initState();
-    final services = AppScope.of(context);
-    unawaited(services.refreshInBackground());
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(services.refreshInBackground()));
+    _services = AppScope.of(context);
+    // La app se abrió tocando una notificación.
+    if (_services.openAnnouncements.take()) _index = _announcementsTab;
+    _services.openAnnouncements.addListener(_onOpenAnnouncements);
+    unawaited(_services.refreshInBackground());
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_services.refreshInBackground()));
   }
 
   @override
   void dispose() {
+    _services.openAnnouncements.removeListener(_onOpenAnnouncements);
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _onOpenAnnouncements() {
+    if (!_services.openAnnouncements.take()) return;
+    // Por si estaba en una ficha u otra pantalla encima de las pestañas.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _select(_announcementsTab);
   }
 
   void _select(int index) {

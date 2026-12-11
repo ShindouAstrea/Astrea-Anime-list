@@ -3,6 +3,7 @@ import 'package:astrea_animelist/app/theme.dart';
 import 'package:astrea_animelist/core/mal/mal_auth.dart';
 import 'package:astrea_animelist/core/mal/mal_models.dart';
 import 'package:astrea_animelist/features/announcements/announcement_service.dart';
+import 'package:astrea_animelist/features/details/streaming_links.dart';
 import 'package:astrea_animelist/features/list/list_sync_service.dart';
 import 'package:astrea_animelist/features/list/my_list_repository.dart';
 import 'package:astrea_animelist/features/news/data/mal_news_feed.dart';
@@ -52,6 +53,20 @@ void main() {
           announcements: AnnouncementService(db, api),
           catalog: CatalogService(db, api),
           themeMode: ThemeModeController(db, mode),
+          streaming: StreamingLinksService(
+            db,
+            client: MockClient(
+              (_) async => http.Response(
+                aniListLinksJson([
+                  ('Crunchyroll', 'https://a.b/1'),
+                  ('Netflix', 'https://a.b/2'),
+                  ('Amazon Prime Video', 'https://a.b/3'),
+                  ('HIDIVE', 'https://a.b/4'),
+                ]),
+                200,
+              ),
+            ),
+          ),
         );
 
         await services.announcements!.refresh();
@@ -65,6 +80,16 @@ void main() {
         await list.addById(1, status: ListStatus.watching);
         await list.update(1, episodesWatched: 1000, score: 10);
         await services.announcements!.refresh(force: true);
+        api.fullDetailsById[1] = detailsJson(
+          1,
+          title: longTitle,
+          season: current,
+          episodes: 1100,
+          genres: const ['Slice of Life', 'Award Winning', 'Magical Sex Shift', 'Idols (Female)', 'CGDCT', 'Sci-Fi'],
+          synopsis: List.filled(12, 'Una historia larguísima que no cabe en pocas líneas.').join(' '),
+          related: const [(3, longTitle, 'alternative_version'), (4, longTitle, 'sequel')],
+        );
+        api.fullDetailsById[3] = detailsJson(3, title: longTitle, season: spring, mediaType: 'tv_special');
 
         await tester.pumpWidget(AstreaApp(services: services));
         await tester.pumpAndSettle();
@@ -74,8 +99,34 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'se desborda en: $step');
         }
 
+        Future<void> checkDetail(String step) async {
+          await check(step);
+          for (var i = 0; i < 6; i++) {
+            await tester.drag(find.byType(Scrollable).last, const Offset(0, -400));
+            await check('$step (desplazando)');
+          }
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+
         await check('Mi lista');
         await tester.tap(find.text(longTitle).first);
+        await checkDetail('ficha de un anime de tu lista');
+        // Ordenar y filtrar, con los géneros de nombre más largo.
+        await tester.tap(find.byTooltip('Ordenar y filtrar'));
+        await check('ordenar y filtrar');
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Estreno más reciente'));
+        await tester.tap(find.widgetWithText(ChoiceChip, '9+'));
+        await tester.ensureVisible(find.widgetWithText(FilterChip, 'Chicas lindas haciendo cosas lindas'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilterChip, 'Chicas lindas haciendo cosas lindas'));
+        await check('ordenar y filtrar con selección');
+        await tester.tap(find.text('Listo'));
+        await check('filtros activos');
+        await tester.tap(find.text('Limpiar'));
+        await tester.pumpAndSettle();
+
+        await tester.longPress(find.text(longTitle).first);
         await check('editar anime');
         await tester.tapAt(const Offset(10, 10)); // cerrar la hoja
         await tester.pumpAndSettle();
@@ -89,6 +140,8 @@ void main() {
         }
         expect(find.text(spring.label), findsOneWidget);
         await check('Temporadas con nombre largo');
+        await tester.tap(find.text(longTitle).first);
+        await checkDetail('ficha de un anime fuera de tu lista');
         await tester.tap(find.byKey(const Key('season-picker')));
         await check('selector de temporada');
         await tester.tapAt(const Offset(10, 10)); // cerrar la hoja

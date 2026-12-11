@@ -119,6 +119,27 @@ class $AnimesTable extends Animes with TableInfo<$AnimesTable, AnimeRow> {
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String> genres =
+      GeneratedColumn<String>(
+        'genres',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(''),
+      ).withConverter<List<String>>($AnimesTable.$convertergenres);
+  static const VerificationMeta _membersMeta = const VerificationMeta(
+    'members',
+  );
+  @override
+  late final GeneratedColumn<int> members = GeneratedColumn<int>(
+    'members',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
     'fetchedAt',
   );
@@ -143,6 +164,8 @@ class $AnimesTable extends Animes with TableInfo<$AnimesTable, AnimeRow> {
     season,
     startDate,
     mean,
+    genres,
+    members,
     fetchedAt,
   ];
   @override
@@ -216,6 +239,12 @@ class $AnimesTable extends Animes with TableInfo<$AnimesTable, AnimeRow> {
         mean.isAcceptableOrUnknown(data['mean']!, _meanMeta),
       );
     }
+    if (data.containsKey('members')) {
+      context.handle(
+        _membersMeta,
+        members.isAcceptableOrUnknown(data['members']!, _membersMeta),
+      );
+    }
     if (data.containsKey('fetched_at')) {
       context.handle(
         _fetchedAtMeta,
@@ -281,6 +310,16 @@ class $AnimesTable extends Animes with TableInfo<$AnimesTable, AnimeRow> {
         DriftSqlType.double,
         data['${effectivePrefix}mean'],
       ),
+      genres: $AnimesTable.$convertergenres.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}genres'],
+        )!,
+      ),
+      members: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}members'],
+      ),
       fetchedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}fetched_at'],
@@ -305,6 +344,8 @@ class $AnimesTable extends Animes with TableInfo<$AnimesTable, AnimeRow> {
       const EnumNameConverter<Season>(Season.values);
   static JsonTypeConverter2<Season?, String?, String?> $converterseasonn =
       JsonTypeConverter2.asNullable($converterseason);
+  static TypeConverter<List<String>, String> $convertergenres =
+      const _StringListConverter();
 }
 
 class AnimeRow extends DataClass implements Insertable<AnimeRow> {
@@ -319,6 +360,12 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
   final Season? season;
   final String? startDate;
   final double? mean;
+
+  /// Géneros en inglés, como los entrega MAL.
+  final List<String> genres;
+
+  /// Personas que lo tienen en su lista (popularidad).
+  final int? members;
   final DateTime fetchedAt;
   const AnimeRow({
     required this.id,
@@ -332,6 +379,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
     this.season,
     this.startDate,
     this.mean,
+    required this.genres,
+    this.members,
     required this.fetchedAt,
   });
   @override
@@ -370,6 +419,14 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
     if (!nullToAbsent || mean != null) {
       map['mean'] = Variable<double>(mean);
     }
+    {
+      map['genres'] = Variable<String>(
+        $AnimesTable.$convertergenres.toSql(genres),
+      );
+    }
+    if (!nullToAbsent || members != null) {
+      map['members'] = Variable<int>(members);
+    }
     map['fetched_at'] = Variable<DateTime>(fetchedAt);
     return map;
   }
@@ -403,6 +460,10 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
           ? const Value.absent()
           : Value(startDate),
       mean: mean == null && nullToAbsent ? const Value.absent() : Value(mean),
+      genres: Value(genres),
+      members: members == null && nullToAbsent
+          ? const Value.absent()
+          : Value(members),
       fetchedAt: Value(fetchedAt),
     );
   }
@@ -428,6 +489,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
       ),
       startDate: serializer.fromJson<String?>(json['startDate']),
       mean: serializer.fromJson<double?>(json['mean']),
+      genres: serializer.fromJson<List<String>>(json['genres']),
+      members: serializer.fromJson<int?>(json['members']),
       fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
     );
   }
@@ -450,6 +513,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
       ),
       'startDate': serializer.toJson<String?>(startDate),
       'mean': serializer.toJson<double?>(mean),
+      'genres': serializer.toJson<List<String>>(genres),
+      'members': serializer.toJson<int?>(members),
       'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
     };
   }
@@ -466,6 +531,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
     Value<Season?> season = const Value.absent(),
     Value<String?> startDate = const Value.absent(),
     Value<double?> mean = const Value.absent(),
+    List<String>? genres,
+    Value<int?> members = const Value.absent(),
     DateTime? fetchedAt,
   }) => AnimeRow(
     id: id ?? this.id,
@@ -479,6 +546,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
     season: season.present ? season.value : this.season,
     startDate: startDate.present ? startDate.value : this.startDate,
     mean: mean.present ? mean.value : this.mean,
+    genres: genres ?? this.genres,
+    members: members.present ? members.value : this.members,
     fetchedAt: fetchedAt ?? this.fetchedAt,
   );
   AnimeRow copyWithCompanion(AnimesCompanion data) {
@@ -502,6 +571,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
       season: data.season.present ? data.season.value : this.season,
       startDate: data.startDate.present ? data.startDate.value : this.startDate,
       mean: data.mean.present ? data.mean.value : this.mean,
+      genres: data.genres.present ? data.genres.value : this.genres,
+      members: data.members.present ? data.members.value : this.members,
       fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
     );
   }
@@ -520,6 +591,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
           ..write('season: $season, ')
           ..write('startDate: $startDate, ')
           ..write('mean: $mean, ')
+          ..write('genres: $genres, ')
+          ..write('members: $members, ')
           ..write('fetchedAt: $fetchedAt')
           ..write(')'))
         .toString();
@@ -538,6 +611,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
     season,
     startDate,
     mean,
+    genres,
+    members,
     fetchedAt,
   );
   @override
@@ -555,6 +630,8 @@ class AnimeRow extends DataClass implements Insertable<AnimeRow> {
           other.season == this.season &&
           other.startDate == this.startDate &&
           other.mean == this.mean &&
+          other.genres == this.genres &&
+          other.members == this.members &&
           other.fetchedAt == this.fetchedAt);
 }
 
@@ -570,6 +647,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
   final Value<Season?> season;
   final Value<String?> startDate;
   final Value<double?> mean;
+  final Value<List<String>> genres;
+  final Value<int?> members;
   final Value<DateTime> fetchedAt;
   const AnimesCompanion({
     this.id = const Value.absent(),
@@ -583,6 +662,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
     this.season = const Value.absent(),
     this.startDate = const Value.absent(),
     this.mean = const Value.absent(),
+    this.genres = const Value.absent(),
+    this.members = const Value.absent(),
     this.fetchedAt = const Value.absent(),
   });
   AnimesCompanion.insert({
@@ -597,6 +678,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
     this.season = const Value.absent(),
     this.startDate = const Value.absent(),
     this.mean = const Value.absent(),
+    this.genres = const Value.absent(),
+    this.members = const Value.absent(),
     required DateTime fetchedAt,
   }) : title = Value(title),
        fetchedAt = Value(fetchedAt);
@@ -612,6 +695,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
     Expression<String>? season,
     Expression<String>? startDate,
     Expression<double>? mean,
+    Expression<String>? genres,
+    Expression<int>? members,
     Expression<DateTime>? fetchedAt,
   }) {
     return RawValuesInsertable({
@@ -626,6 +711,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
       if (season != null) 'season': season,
       if (startDate != null) 'start_date': startDate,
       if (mean != null) 'mean': mean,
+      if (genres != null) 'genres': genres,
+      if (members != null) 'members': members,
       if (fetchedAt != null) 'fetched_at': fetchedAt,
     });
   }
@@ -642,6 +729,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
     Value<Season?>? season,
     Value<String?>? startDate,
     Value<double?>? mean,
+    Value<List<String>>? genres,
+    Value<int?>? members,
     Value<DateTime>? fetchedAt,
   }) {
     return AnimesCompanion(
@@ -656,6 +745,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
       season: season ?? this.season,
       startDate: startDate ?? this.startDate,
       mean: mean ?? this.mean,
+      genres: genres ?? this.genres,
+      members: members ?? this.members,
       fetchedAt: fetchedAt ?? this.fetchedAt,
     );
   }
@@ -700,6 +791,14 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
     if (mean.present) {
       map['mean'] = Variable<double>(mean.value);
     }
+    if (genres.present) {
+      map['genres'] = Variable<String>(
+        $AnimesTable.$convertergenres.toSql(genres.value),
+      );
+    }
+    if (members.present) {
+      map['members'] = Variable<int>(members.value);
+    }
     if (fetchedAt.present) {
       map['fetched_at'] = Variable<DateTime>(fetchedAt.value);
     }
@@ -720,6 +819,8 @@ class AnimesCompanion extends UpdateCompanion<AnimeRow> {
           ..write('season: $season, ')
           ..write('startDate: $startDate, ')
           ..write('mean: $mean, ')
+          ..write('genres: $genres, ')
+          ..write('members: $members, ')
           ..write('fetchedAt: $fetchedAt')
           ..write(')'))
         .toString();
@@ -1987,6 +2088,256 @@ class AnnouncementSnapshotCompanion extends UpdateCompanion<SnapshotRow> {
   }
 }
 
+class $AnimeDetailsCacheTable extends AnimeDetailsCache
+    with TableInfo<$AnimeDetailsCacheTable, AnimeDetailsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AnimeDetailsCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _animeIdMeta = const VerificationMeta(
+    'animeId',
+  );
+  @override
+  late final GeneratedColumn<int> animeId = GeneratedColumn<int>(
+    'anime_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _jsonMeta = const VerificationMeta('json');
+  @override
+  late final GeneratedColumn<String> json = GeneratedColumn<String>(
+    'json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> fetchedAt = GeneratedColumn<DateTime>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [animeId, json, fetchedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'anime_details_cache';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AnimeDetailsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('anime_id')) {
+      context.handle(
+        _animeIdMeta,
+        animeId.isAcceptableOrUnknown(data['anime_id']!, _animeIdMeta),
+      );
+    }
+    if (data.containsKey('json')) {
+      context.handle(
+        _jsonMeta,
+        json.isAcceptableOrUnknown(data['json']!, _jsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_jsonMeta);
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {animeId};
+  @override
+  AnimeDetailsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AnimeDetailsRow(
+      animeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}anime_id'],
+      )!,
+      json: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}json'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AnimeDetailsCacheTable createAlias(String alias) {
+    return $AnimeDetailsCacheTable(attachedDatabase, alias);
+  }
+}
+
+class AnimeDetailsRow extends DataClass implements Insertable<AnimeDetailsRow> {
+  final int animeId;
+  final String json;
+  final DateTime fetchedAt;
+  const AnimeDetailsRow({
+    required this.animeId,
+    required this.json,
+    required this.fetchedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['anime_id'] = Variable<int>(animeId);
+    map['json'] = Variable<String>(json);
+    map['fetched_at'] = Variable<DateTime>(fetchedAt);
+    return map;
+  }
+
+  AnimeDetailsCacheCompanion toCompanion(bool nullToAbsent) {
+    return AnimeDetailsCacheCompanion(
+      animeId: Value(animeId),
+      json: Value(json),
+      fetchedAt: Value(fetchedAt),
+    );
+  }
+
+  factory AnimeDetailsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AnimeDetailsRow(
+      animeId: serializer.fromJson<int>(json['animeId']),
+      json: serializer.fromJson<String>(json['json']),
+      fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'animeId': serializer.toJson<int>(animeId),
+      'json': serializer.toJson<String>(json),
+      'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
+    };
+  }
+
+  AnimeDetailsRow copyWith({int? animeId, String? json, DateTime? fetchedAt}) =>
+      AnimeDetailsRow(
+        animeId: animeId ?? this.animeId,
+        json: json ?? this.json,
+        fetchedAt: fetchedAt ?? this.fetchedAt,
+      );
+  AnimeDetailsRow copyWithCompanion(AnimeDetailsCacheCompanion data) {
+    return AnimeDetailsRow(
+      animeId: data.animeId.present ? data.animeId.value : this.animeId,
+      json: data.json.present ? data.json.value : this.json,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AnimeDetailsRow(')
+          ..write('animeId: $animeId, ')
+          ..write('json: $json, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(animeId, json, fetchedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AnimeDetailsRow &&
+          other.animeId == this.animeId &&
+          other.json == this.json &&
+          other.fetchedAt == this.fetchedAt);
+}
+
+class AnimeDetailsCacheCompanion extends UpdateCompanion<AnimeDetailsRow> {
+  final Value<int> animeId;
+  final Value<String> json;
+  final Value<DateTime> fetchedAt;
+  const AnimeDetailsCacheCompanion({
+    this.animeId = const Value.absent(),
+    this.json = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+  });
+  AnimeDetailsCacheCompanion.insert({
+    this.animeId = const Value.absent(),
+    required String json,
+    required DateTime fetchedAt,
+  }) : json = Value(json),
+       fetchedAt = Value(fetchedAt);
+  static Insertable<AnimeDetailsRow> custom({
+    Expression<int>? animeId,
+    Expression<String>? json,
+    Expression<DateTime>? fetchedAt,
+  }) {
+    return RawValuesInsertable({
+      if (animeId != null) 'anime_id': animeId,
+      if (json != null) 'json': json,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+    });
+  }
+
+  AnimeDetailsCacheCompanion copyWith({
+    Value<int>? animeId,
+    Value<String>? json,
+    Value<DateTime>? fetchedAt,
+  }) {
+    return AnimeDetailsCacheCompanion(
+      animeId: animeId ?? this.animeId,
+      json: json ?? this.json,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (animeId.present) {
+      map['anime_id'] = Variable<int>(animeId.value);
+    }
+    if (json.present) {
+      map['json'] = Variable<String>(json.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<DateTime>(fetchedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AnimeDetailsCacheCompanion(')
+          ..write('animeId: $animeId, ')
+          ..write('json: $json, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $KeyValuesTable extends KeyValues
     with TableInfo<$KeyValuesTable, KeyValue> {
   @override
@@ -2201,6 +2552,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AnnouncementsTable announcements = $AnnouncementsTable(this);
   late final $AnnouncementSnapshotTable announcementSnapshot =
       $AnnouncementSnapshotTable(this);
+  late final $AnimeDetailsCacheTable animeDetailsCache =
+      $AnimeDetailsCacheTable(this);
   late final $KeyValuesTable keyValues = $KeyValuesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -2211,6 +2564,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     listEntries,
     announcements,
     announcementSnapshot,
+    animeDetailsCache,
     keyValues,
   ];
 }
@@ -2227,6 +2581,8 @@ typedef $$AnimesTableCreateCompanionBuilder = AnimesCompanion Function({
   Value<Season?> season,
   Value<String?> startDate,
   Value<double?> mean,
+  Value<List<String>> genres,
+  Value<int?> members,
   required DateTime fetchedAt,
 });
 typedef $$AnimesTableUpdateCompanionBuilder = AnimesCompanion Function({
@@ -2241,6 +2597,8 @@ typedef $$AnimesTableUpdateCompanionBuilder = AnimesCompanion Function({
   Value<Season?> season,
   Value<String?> startDate,
   Value<double?> mean,
+  Value<List<String>> genres,
+  Value<int?> members,
   Value<DateTime> fetchedAt,
 });
 
@@ -2368,6 +2726,17 @@ class $$AnimesTableFilterComposer
 
   ColumnFilters<double> get mean => $composableBuilder(
     column: $table.mean,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get genres => $composableBuilder(
+    column: $table.genres,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get members => $composableBuilder(
+    column: $table.members,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2516,6 +2885,16 @@ class $$AnimesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get genres => $composableBuilder(
+    column: $table.genres,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get members => $composableBuilder(
+    column: $table.members,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get fetchedAt => $composableBuilder(
     column: $table.fetchedAt,
     builder: (column) => ColumnOrderings(column),
@@ -2572,6 +2951,12 @@ class $$AnimesTableAnnotationComposer
 
   GeneratedColumn<double> get mean =>
       $composableBuilder(column: $table.mean, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get genres =>
+      $composableBuilder(column: $table.genres, builder: (column) => column);
+
+  GeneratedColumn<int> get members =>
+      $composableBuilder(column: $table.members, builder: (column) => column);
 
   GeneratedColumn<DateTime> get fetchedAt =>
       $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
@@ -2695,6 +3080,8 @@ class $$AnimesTableTableManager
                 Value<Season?> season = const Value.absent(),
                 Value<String?> startDate = const Value.absent(),
                 Value<double?> mean = const Value.absent(),
+                Value<List<String>> genres = const Value.absent(),
+                Value<int?> members = const Value.absent(),
                 Value<DateTime> fetchedAt = const Value.absent(),
               }) => AnimesCompanion(
                 id: id,
@@ -2708,6 +3095,8 @@ class $$AnimesTableTableManager
                 season: season,
                 startDate: startDate,
                 mean: mean,
+                genres: genres,
+                members: members,
                 fetchedAt: fetchedAt,
               ),
           createCompanionCallback:
@@ -2723,6 +3112,8 @@ class $$AnimesTableTableManager
                 Value<Season?> season = const Value.absent(),
                 Value<String?> startDate = const Value.absent(),
                 Value<double?> mean = const Value.absent(),
+                Value<List<String>> genres = const Value.absent(),
+                Value<int?> members = const Value.absent(),
                 required DateTime fetchedAt,
               }) => AnimesCompanion.insert(
                 id: id,
@@ -2736,6 +3127,8 @@ class $$AnimesTableTableManager
                 season: season,
                 startDate: startDate,
                 mean: mean,
+                genres: genres,
+                members: members,
                 fetchedAt: fetchedAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -3837,6 +4230,180 @@ typedef $$AnnouncementSnapshotTableProcessedTableManager =
       SnapshotRow,
       PrefetchHooks Function()
     >;
+typedef $$AnimeDetailsCacheTableCreateCompanionBuilder =
+    AnimeDetailsCacheCompanion Function({
+      Value<int> animeId,
+      required String json,
+      required DateTime fetchedAt,
+    });
+typedef $$AnimeDetailsCacheTableUpdateCompanionBuilder =
+    AnimeDetailsCacheCompanion Function({
+      Value<int> animeId,
+      Value<String> json,
+      Value<DateTime> fetchedAt,
+    });
+
+class $$AnimeDetailsCacheTableFilterComposer
+    extends Composer<_$AppDatabase, $AnimeDetailsCacheTable> {
+  $$AnimeDetailsCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get animeId => $composableBuilder(
+    column: $table.animeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get json => $composableBuilder(
+    column: $table.json,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AnimeDetailsCacheTableOrderingComposer
+    extends Composer<_$AppDatabase, $AnimeDetailsCacheTable> {
+  $$AnimeDetailsCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get animeId => $composableBuilder(
+    column: $table.animeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get json => $composableBuilder(
+    column: $table.json,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AnimeDetailsCacheTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AnimeDetailsCacheTable> {
+  $$AnimeDetailsCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get animeId =>
+      $composableBuilder(column: $table.animeId, builder: (column) => column);
+
+  GeneratedColumn<String> get json =>
+      $composableBuilder(column: $table.json, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+}
+
+class $$AnimeDetailsCacheTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AnimeDetailsCacheTable,
+          AnimeDetailsRow,
+          $$AnimeDetailsCacheTableFilterComposer,
+          $$AnimeDetailsCacheTableOrderingComposer,
+          $$AnimeDetailsCacheTableAnnotationComposer,
+          $$AnimeDetailsCacheTableCreateCompanionBuilder,
+          $$AnimeDetailsCacheTableUpdateCompanionBuilder,
+          (
+            AnimeDetailsRow,
+            BaseReferences<
+              _$AppDatabase,
+              $AnimeDetailsCacheTable,
+              AnimeDetailsRow
+            >,
+          ),
+          AnimeDetailsRow,
+          PrefetchHooks Function()
+        > {
+  $$AnimeDetailsCacheTableTableManager(
+    _$AppDatabase db,
+    $AnimeDetailsCacheTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AnimeDetailsCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AnimeDetailsCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AnimeDetailsCacheTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> animeId = const Value.absent(),
+                Value<String> json = const Value.absent(),
+                Value<DateTime> fetchedAt = const Value.absent(),
+              }) => AnimeDetailsCacheCompanion(
+                animeId: animeId,
+                json: json,
+                fetchedAt: fetchedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> animeId = const Value.absent(),
+                required String json,
+                required DateTime fetchedAt,
+              }) => AnimeDetailsCacheCompanion.insert(
+                animeId: animeId,
+                json: json,
+                fetchedAt: fetchedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AnimeDetailsCacheTable, AnimeDetailsRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $AnimeDetailsCacheTable,
+                    AnimeDetailsRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AnimeDetailsCacheTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AnimeDetailsCacheTable,
+      AnimeDetailsRow,
+      $$AnimeDetailsCacheTableFilterComposer,
+      $$AnimeDetailsCacheTableOrderingComposer,
+      $$AnimeDetailsCacheTableAnnotationComposer,
+      $$AnimeDetailsCacheTableCreateCompanionBuilder,
+      $$AnimeDetailsCacheTableUpdateCompanionBuilder,
+      (
+        AnimeDetailsRow,
+        BaseReferences<_$AppDatabase, $AnimeDetailsCacheTable, AnimeDetailsRow>,
+      ),
+      AnimeDetailsRow,
+      PrefetchHooks Function()
+    >;
 typedef $$KeyValuesTableCreateCompanionBuilder = KeyValuesCompanion Function({
   required String key,
   required String value,
@@ -3983,6 +4550,8 @@ class $AppDatabaseManager {
       $$AnnouncementsTableTableManager(_db, _db.announcements);
   $$AnnouncementSnapshotTableTableManager get announcementSnapshot =>
       $$AnnouncementSnapshotTableTableManager(_db, _db.announcementSnapshot);
+  $$AnimeDetailsCacheTableTableManager get animeDetailsCache =>
+      $$AnimeDetailsCacheTableTableManager(_db, _db.animeDetailsCache);
   $$KeyValuesTableTableManager get keyValues =>
       $$KeyValuesTableTableManager(_db, _db.keyValues);
 }

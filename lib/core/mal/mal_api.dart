@@ -34,7 +34,8 @@ class MalApi {
 
   /// Campos que se piden siempre: sin `fields` MAL solo devuelve id, título e imagen.
   static const animeFields =
-      'id,title,main_picture,alternative_titles,media_type,status,num_episodes,start_season,start_date,mean';
+      'id,title,main_picture,alternative_titles,media_type,status,num_episodes,start_season,start_date,mean,'
+      'genres,num_list_users';
 
   final String clientId;
   final MalAuth? auth;
@@ -111,7 +112,7 @@ class MalApi {
     return _page(json, (item) => MalAnime.fromJson(item['node'] as Map<String, dynamic>));
   }
 
-  Future<List<MalAnime>> search(String query, {int limit = 30}) async {
+  Future<List<MalAnime>> search(String query, {int limit = 100}) async {
     final json = await _send('GET', 'anime', query: {'q': query, 'fields': animeFields, 'limit': '$limit'});
     return _page(json, (item) => MalAnime.fromJson(item['node'] as Map<String, dynamic>)).items;
   }
@@ -120,6 +121,15 @@ class MalApi {
     final fields = withRelated ? '$animeFields,related_anime' : animeFields;
     return MalAnime.fromJson(await _send('GET', 'anime/$animeId', query: {'fields': fields}));
   }
+
+  /// Campos de la ficha completa. Se dejan fuera los que no aportan para
+  /// decidir si ver un anime (estadísticas, imágenes extra, recomendaciones...).
+  static const detailFields =
+      '$animeFields,synopsis,studios,source,rating,average_episode_duration,end_date,broadcast,'
+      'rank,popularity,related_anime';
+
+  Future<MalAnimeDetails> fullDetails(int animeId) async =>
+      MalAnimeDetails.fromJson(await _send('GET', 'anime/$animeId', query: {'fields': detailFields}));
 
   // ---------------------------------------------------------------- HTTP
 

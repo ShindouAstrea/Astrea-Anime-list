@@ -79,16 +79,12 @@ class ListSyncService extends ChangeNotifier {
 
     while (true) {
       final page = await _api.myAnimeList(limit: 100, offset: offset);
-      var reachedCursor = false;
-      for (final item in page.items) {
-        if (cursor != null && !item.status.updatedAt.isAfter(cursor)) {
-          reachedCursor = true;
-          break;
-        }
-        if (await _apply(item)) applied++;
-        if (newest == null || item.status.updatedAt.isAfter(newest)) newest = item.status.updatedAt;
-      }
-      if (reachedCursor || !page.hasNext) break;
+      final changed = [
+        for (final item in page.items.takeWhile((item) => cursor == null || item.status.updatedAt.isAfter(cursor))) item,
+      ];
+      applied += await _applyPage(changed);
+      newest = _newest(newest, changed);
+      if (changed.length < page.items.length || !page.hasNext) break;
       offset += page.items.length;
     }
 
@@ -104,37 +100,50 @@ class ListSyncService extends ChangeNotifier {
 
     while (true) {
       final page = await _api.myAnimeList(limit: 1000, offset: offset);
-      for (final item in page.items) {
-        remoteIds.add(item.anime.id);
-        if (await _apply(item)) applied++;
-        if (newest == null || item.status.updatedAt.isAfter(newest)) newest = item.status.updatedAt;
-      }
+      remoteIds.addAll([for (final item in page.items) item.anime.id]);
+      applied += await _applyPage(page.items);
+      newest = _newest(newest, page.items);
       if (!page.hasNext) break;
       offset += page.items.length;
     }
 
     // Lo que está en local, no tiene cambios pendientes y ya no está en MAL
     // se borró desde otro lado (web u otra app).
-    var removed = 0;
-    for (final entry in await _db.allEntries()) {
-      if (!remoteIds.contains(entry.animeId) && !entry.pendingSync) {
-        await _db.deleteEntry(entry.animeId);
-        removed++;
-      }
-    }
+    final gone = [
+      for (final entry in await _db.allEntries())
+        if (!remoteIds.contains(entry.animeId) && !entry.pendingSync) entry.animeId,
+    ];
+    if (gone.isNotEmpty) await _db.deleteEntries(gone);
 
     if (newest != null) await _db.setDate(cursorKey, newest);
-    return (applied, removed);
+    return (applied, gone.length);
   }
 
-  /// Guarda un anime de MAL en local salvo que el cambio local sea más nuevo.
-  Future<bool> _apply(MalListItem item) async {
-    await _db.upsertAnimes([item.anime], now: _clock());
-    final local = await _db.entry(item.anime.id);
-    if (local != null && local.pendingSync && local.updatedAt.isAfter(item.status.updatedAt)) return false;
+  /// Guarda una página de MAL en local, salvo los animes cuyo cambio local es
+  /// más nuevo. Todo en una sola escritura: las pantallas abiertas se
+  /// actualizan una vez por página y no una por anime. Devuelve cuántas
+  /// entradas aplicó.
+  Future<int> _applyPage(List<MalListItem> items) async {
+    if (items.isEmpty) return 0;
+    final local = {for (final entry in await _db.allEntries()) entry.animeId: entry};
+    bool keepLocal(MalListItem item) => switch (local[item.anime.id]) {
+      final entry? => entry.pendingSync && entry.updatedAt.isAfter(item.status.updatedAt),
+      null => false,
+    };
+    final entries = [
+      for (final item in items)
+        if (!keepLocal(item)) _entryFromRemote(item.anime.id, item.status),
+    ];
+    await _db.saveListPage([for (final item in items) item.anime], entries, now: _clock());
+    return entries.length;
+  }
 
-    await _db.saveEntry(_entryFromRemote(item.anime.id, item.status));
-    return true;
+  static DateTime? _newest(DateTime? current, List<MalListItem> items) {
+    var newest = current;
+    for (final item in items) {
+      if (newest == null || item.status.updatedAt.isAfter(newest)) newest = item.status.updatedAt;
+    }
+    return newest;
   }
 
   Future<int> _push() async {

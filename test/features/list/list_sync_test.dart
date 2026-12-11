@@ -140,4 +140,33 @@ void main() {
     await sync.sync();
     expect(api.remoteList[5]!.status.status, ListStatus.completed);
   });
+
+  test('la sincronización completa actualiza las pantallas una vez por página, no una por anime', () async {
+    for (var i = 1; i <= 300; i++) {
+      remote(i, ListStatus.completed, now.subtract(Duration(days: i)));
+    }
+    var updates = -1; // la primera emisión es el estado inicial
+    final subscription = db.watchList(ListStatus.completed).listen((_) => updates++);
+    addTearDown(subscription.cancel);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    await sync.sync();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(await db.listAnimeIds(), hasLength(300));
+    // Antes eran dos por anime (600), lo que hacía parpadear la app.
+    expect(updates, 1);
+  });
+
+  test('lo quitado de tu lista sigue en la temporada, como no agregado', () async {
+    final season = AnimeSeason(2026, Season.fall);
+    await db.upsertAnimes([anime(1, season: season)]);
+    await repo.addById(1);
+    expect((await db.watchSeason(season).first).single.entry, isNotNull);
+
+    await repo.remove(1); // queda pendiente de borrar en MAL
+    final items = await db.watchSeason(season).first;
+    expect(items.single.anime.id, 1);
+    expect(items.single.entry, isNull);
+  });
 }

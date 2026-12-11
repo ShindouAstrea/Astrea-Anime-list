@@ -4,14 +4,16 @@ import '../../app/app_services.dart';
 import '../../app/config.dart';
 import '../../app/widgets.dart';
 import '../list/list_sync_service.dart';
+import '../notifications/announcement_notifications.dart';
 
-/// Ajustes: apariencia y conexión con MyAnimeList.
+/// Ajustes: apariencia, notificaciones y conexión con MyAnimeList.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final auth = AppScope.of(context).auth;
+    final services = AppScope.of(context);
+    final auth = services.auth;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ajustes')),
@@ -22,6 +24,11 @@ class SettingsScreen extends StatelessWidget {
           const _ThemeModeSelector(),
           const SizedBox(height: 8),
           const Divider(),
+          if (services.notifications.isSupported) ...[
+            const _SectionHeader('Notificaciones de avisos'),
+            const _NotificationsSelector(),
+            const Divider(),
+          ],
           const _SectionHeader('Cuenta de MyAnimeList'),
           if (auth == null)
             const _MissingClientId()
@@ -69,6 +76,44 @@ class _ThemeModeSelector extends StatelessWidget {
           ],
           selected: {mode},
           onSelectionChanged: (selection) => controller.select(selection.single),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationsSelector extends StatelessWidget {
+  const _NotificationsSelector();
+
+  @override
+  Widget build(BuildContext context) {
+    final notifications = AppScope.of(context).notifications;
+    final theme = Theme.of(context);
+    return ValueListenableBuilder(
+      valueListenable: notifications,
+      builder: (context, mode, _) => RadioGroup<NotificationMode>(
+        groupValue: mode,
+        onChanged: (selected) async {
+          if (selected == null || selected == mode) return;
+          final allowed = await notifications.select(selected);
+          if (!allowed && context.mounted) {
+            showMessage(context, 'Sin permiso para notificar. Actívalo en los ajustes de Android para esta app.');
+          }
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final option in NotificationMode.values)
+              RadioListTile(value: option, title: Text(option.label), subtitle: Text(option.description)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                'Se revisa unas veces al día, solo con internet y aunque la app esté cerrada. '
+                'Android puede atrasarla para ahorrar batería.',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ],
         ),
       ),
     );

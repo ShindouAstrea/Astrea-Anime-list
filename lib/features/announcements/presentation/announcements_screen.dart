@@ -4,7 +4,8 @@ import '../../../app/app_services.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
 import '../../../core/db/database.dart';
-import '../../list/presentation/edit_entry_sheet.dart';
+import '../../details/presentation/anime_detail_screen.dart';
+import '../../list/presentation/list_status_button.dart';
 import '../../news/presentation/news_view.dart';
 import '../announcement_service.dart';
 
@@ -58,8 +59,8 @@ class _DetectedTab extends StatelessWidget {
       );
     }
 
-    return StreamBuilder(
-      stream: services.db.watchAnnouncements(),
+    return QueryBuilder(
+      watch: services.db.watchAnnouncements,
       builder: (context, snapshot) {
         final items = snapshot.data;
         if (items == null) return const Center(child: CircularProgressIndicator());
@@ -99,8 +100,9 @@ class _LastCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder(
-      stream: db.watchValue(AnnouncementService.lastRefreshKey),
+    return QueryBuilder(
+      query: db,
+      watch: () => db.watchValue(AnnouncementService.lastRefreshKey),
       builder: (context, snapshot) {
         final last = DateTime.tryParse(snapshot.data ?? '');
         return Padding(
@@ -151,8 +153,8 @@ class _AnnouncementTile extends StatelessWidget {
           Text(formatAgo(announcement.createdAt), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
         ],
       ),
-      trailing: ListStatusButton(animeId: anime.id),
-      onTap: entry == null ? null : () => EditEntrySheet.show(context, anime),
+      trailing: ListStatusButton(anime: anime, entry: entry),
+      onTap: () => AnimeDetailScreen.open(context, anime.id),
     );
   }
 }

@@ -5,22 +5,68 @@ import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
 import '../../../core/db/database.dart';
 import '../../../core/mal/mal_models.dart';
+import '../../details/presentation/anime_detail_screen.dart';
+import '../../filters/anime_filter.dart';
+import '../../filters/presentation/filter_widgets.dart';
 import 'edit_entry_sheet.dart';
 
-class MyListScreen extends StatelessWidget {
+class MyListScreen extends StatefulWidget {
   const MyListScreen({super.key});
 
   @override
+  State<MyListScreen> createState() => _MyListScreenState();
+}
+
+class _MyListScreenState extends State<MyListScreen> {
+  late final AnimeFilterController _filter;
+
+  @override
+  void initState() {
+    super.initState();
+    _filter = AnimeFilterController(
+      sorts: const [
+        AnimeSort.recent,
+        AnimeSort.score,
+        AnimeSort.myScore,
+        AnimeSort.popularity,
+        AnimeSort.newest,
+        AnimeSort.title,
+      ],
+      storageKey: 'filter.myList.sort',
+      db: AppScope.of(context).db,
+    )..restore();
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final db = AppScope.of(context).db;
     return DefaultTabController(
       length: ListStatus.values.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Mi lista'),
-          actions: const [SyncButton()],
+          actions: [
+            FilterButton(controller: _filter, options: () async => filterOptionsOf(await db.listAnimes())),
+            const SyncButton(),
+          ],
           bottom: const _StatusTabBar(),
         ),
-        body: TabBarView(children: [for (final status in ListStatus.values) _StatusTab(status: status)]),
+        body: Column(
+          children: [
+            ActiveFiltersBar(controller: _filter),
+            Expanded(
+              child: TabBarView(
+                children: [for (final status in ListStatus.values) _StatusTab(status: status, filter: _filter)],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -64,41 +110,59 @@ class _StatusTabBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-class _StatusTab extends StatelessWidget {
-  const _StatusTab({required this.status});
+class _StatusTab extends StatefulWidget {
+  const _StatusTab({required this.status, required this.filter});
 
   final ListStatus status;
+  final AnimeFilterController filter;
+
+  @override
+  State<_StatusTab> createState() => _StatusTabState();
+}
+
+class _StatusTabState extends State<_StatusTab> {
+  late final Stream<List<ListItem>> _items = AppScope.of(context).list.watch(widget.status);
 
   @override
   Widget build(BuildContext context) {
-    final services = AppScope.of(context);
+    final status = widget.status;
     return StreamBuilder(
-      stream: services.list.watch(status),
+      stream: _items,
       builder: (context, snapshot) {
-        final items = snapshot.data;
-        if (items == null) return const Center(child: CircularProgressIndicator());
+        final all = snapshot.data;
+        if (all == null) return const Center(child: CircularProgressIndicator());
 
-        return RefreshIndicator(
-          onRefresh: () => SyncButton.syncNow(context),
-          child: items.isEmpty
-              ? LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: SizedBox(
-                      height: constraints.maxHeight,
-                      child: EmptyState(
-                        icon: status.icon,
-                        seed: status.seed,
-                        text: 'Nada en "${status.label}".\nAgrega animes desde Temporadas o Avisos.',
+        return ValueListenableBuilder(
+          valueListenable: widget.filter,
+          builder: (context, filter, _) {
+            final items = filter.apply(all, anime: (item) => item.anime, myScore: (item) => item.entry.score);
+            Widget? empty;
+            if (all.isEmpty) {
+              empty = EmptyState(
+                icon: status.icon,
+                seed: status.seed,
+                text: 'Nada en "${status.label}".\nAgrega animes desde Temporadas o Avisos.',
+              );
+            } else if (items.isEmpty) {
+              empty = NoFilterResults(controller: widget.filter);
+            }
+
+            return RefreshIndicator(
+              onRefresh: () => SyncButton.syncNow(context),
+              child: empty != null
+                  ? LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: SizedBox(height: constraints.maxHeight, child: empty),
                       ),
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      itemBuilder: (context, i) => _EntryTile(item: items[i]),
                     ),
-                  ),
-                )
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) => _EntryTile(item: items[i]),
-                ),
+            );
+          },
         );
       },
     );
@@ -161,7 +225,8 @@ class _EntryTile extends StatelessWidget {
               onPressed: () => AppScope.of(context).list.incrementEpisode(anime.id),
             )
           : null,
-      onTap: () => EditEntrySheet.show(context, anime),
+      onTap: () => AnimeDetailScreen.open(context, anime.id),
+      onLongPress: () => EditEntrySheet.show(context, anime),
     );
   }
 }

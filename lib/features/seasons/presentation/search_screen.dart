@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../app/app_services.dart';
 import '../../../app/widgets.dart';
 import '../../../core/db/database.dart';
+import '../../../core/mal/mal_models.dart';
+import '../../details/presentation/anime_detail_screen.dart';
+import '../../filters/anime_filter.dart';
+import '../../filters/presentation/filter_widgets.dart';
+import '../../list/presentation/list_status_button.dart';
 
 /// Búsqueda en el catálogo de MAL, para agregar animes que no están en las
 /// temporadas ni en los avisos.
@@ -15,6 +20,16 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   Future<List<AnimeRow>>? _results;
+  List<AnimeRow> _found = const [];
+  final _filter = AnimeFilterController(
+    sorts: const [AnimeSort.relevance, AnimeSort.score, AnimeSort.popularity, AnimeSort.newest, AnimeSort.title],
+  );
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
 
   void _search(String query) {
     final services = AppScope.of(context);
@@ -27,9 +42,10 @@ class _SearchScreenState extends State<SearchScreen> {
         final found = await services.catalog!.search(query.trim());
         final rows = <AnimeRow>[];
         for (final anime in found) {
+          if (ignoredMediaTypes.contains(anime.mediaType)) continue;
           if (await services.db.anime(anime.id) case final row?) rows.add(row);
         }
-        return rows;
+        return _found = rows;
       }();
     });
   }
@@ -44,6 +60,9 @@ class _SearchScreenState extends State<SearchScreen> {
           decoration: const InputDecoration(hintText: 'Buscar en MyAnimeList', border: InputBorder.none),
           onSubmitted: _search,
         ),
+        actions: [
+          if (_results != null) FilterButton(controller: _filter, options: () async => filterOptionsOf(_found)),
+        ],
       ),
       body: _results == null
           ? const EmptyState(icon: Icons.search, text: 'Busca por título en romaji o inglés.')
@@ -56,15 +75,30 @@ class _SearchScreenState extends State<SearchScreen> {
                 if (snapshot.hasError) {
                   return EmptyState(icon: Icons.cloud_off, text: 'No se pudo buscar: ${describeError(snapshot.error!)}');
                 }
-                final rows = snapshot.data!;
-                if (rows.isEmpty) return const EmptyState(icon: Icons.search_off, text: 'Sin resultados.');
-                return ListView.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => AnimeTile(
-                    anime: rows[i],
-                    subtitle: AnimeFacts(anime: rows[i]),
-                    trailing: ListStatusButton(animeId: rows[i].id),
-                  ),
+                final found = snapshot.data!;
+                if (found.isEmpty) return const EmptyState(icon: Icons.search_off, text: 'Sin resultados.');
+                return Column(
+                  children: [
+                    ActiveFiltersBar(controller: _filter),
+                    Expanded(
+                      child: ValueListenableBuilder(
+                        valueListenable: _filter,
+                        builder: (context, filter, _) {
+                          final rows = filter.apply(found, anime: (a) => a);
+                          if (rows.isEmpty) return NoFilterResults(controller: _filter);
+                          return ListView.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, i) => AnimeTile(
+                              anime: rows[i],
+                              subtitle: AnimeFacts(anime: rows[i]),
+                              trailing: ListStatusButton.watch(anime: rows[i]),
+                              onTap: () => AnimeDetailScreen.open(context, rows[i].id),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

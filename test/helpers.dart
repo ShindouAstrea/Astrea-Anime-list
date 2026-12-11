@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:astrea_animelist/core/db/database.dart';
 import 'package:astrea_animelist/core/mal/mal_api.dart';
 import 'package:astrea_animelist/core/mal/mal_models.dart';
+import 'package:astrea_animelist/features/notifications/announcement_notifications.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +47,19 @@ void setPhoneSize(WidgetTester tester, {required double width, double height = 7
 
 /// SQLite en memoria. Los streams se cierran de forma síncrona para que no
 /// queden timers pendientes en las pruebas de widgets (tiempo simulado).
+/// Respuesta de AniList con esas plataformas de streaming (más un enlace que
+/// no es de streaming, que la app ignora).
+String aniListLinksJson(List<(String site, String url)> links) => jsonEncode({
+  'data': {
+    'Media': {
+      'externalLinks': [
+        {'site': 'Twitter', 'url': 'https://twitter.com/anime', 'type': 'SOCIAL', 'language': 'Japanese'},
+        for (final (site, url) in links) {'site': site, 'url': url, 'type': 'STREAMING', 'language': null},
+      ],
+    },
+  },
+});
+
 AppDatabase memoryDatabase() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   return AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
@@ -65,6 +80,53 @@ MalAnime anime(
   status: AiringStatus.notYetAired,
   related: related,
 );
+
+/// Ficha completa tal como la entrega `GET /anime/{id}`, sin imágenes (las
+/// pruebas no tienen red).
+Map<String, dynamic> detailsJson(
+  int id, {
+  String? title,
+  AnimeSeason? season,
+  String mediaType = 'tv',
+  int episodes = 28,
+  String status = 'currently_airing',
+  double mean = 9.3,
+  String synopsis = 'Tras derrotar al Rey Demonio, la maga elfa Frieren recorre el mundo.',
+  List<String> genres = const ['Adventure', 'Drama', 'Fantasy'],
+  List<(int, String, String)> related = const [],
+}) => {
+  'id': id,
+  'title': title ?? 'Anime $id',
+  'alternative_titles': {'synonyms': <String>[], 'en': 'Frieren: Beyond Journey\'s End', 'ja': '葬送のフリーレン'},
+  'media_type': mediaType,
+  'status': status,
+  'num_episodes': episodes,
+  if (season != null) 'start_season': {'year': season.year, 'season': season.season.apiValue},
+  'start_date': '2023-09-29',
+  'end_date': '2024-03-22',
+  'mean': mean,
+  'rank': 1,
+  'popularity': 142,
+  'num_list_users': 1234567,
+  'synopsis': '$synopsis\n\n[Written by MAL Rewrite]',
+  'genres': [
+    for (final (i, genre) in genres.indexed) {'id': i, 'name': genre},
+  ],
+  'studios': [
+    {'id': 11, 'name': 'Madhouse'},
+  ],
+  'source': 'manga',
+  'rating': 'pg_13',
+  'average_episode_duration': 1475,
+  'broadcast': {'day_of_the_week': 'friday', 'start_time': '23:00'},
+  'related_anime': [
+    for (final (relatedId, relatedTitle, type) in related)
+      {
+        'node': {'id': relatedId, 'title': relatedTitle},
+        'relation_type': type,
+      },
+  ],
+};
 
 MyListStatus status(ListStatus status, DateTime updatedAt, {int episodes = 0, int score = 0}) =>
     MyListStatus(status: status, updatedAt: updatedAt.toUtc(), episodesWatched: episodes, score: score);
@@ -134,6 +196,42 @@ class FakeMalApi implements MalApi {
     return detailsById[animeId] ?? anime(animeId);
   }
 
+  /// Fichas completas, en el JSON que entrega MAL (ver [detailsJson]).
+  final Map<int, Map<String, dynamic>> fullDetailsById = {};
+
+  @override
+  Future<MalAnimeDetails> fullDetails(int animeId) async {
+    calls.add('fullDetails:$animeId');
+    final json = fullDetailsById[animeId];
+    if (json == null) throw MalApiException(404, 'not_found');
+    return MalAnimeDetails.fromJson(json);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Notificaciones falsas: guarda lo que se habría mostrado.
+class FakeNotifier implements Notifier {
+  bool grantPermission = true;
+  final List<NotificationContent> shown = [];
+
+  @override
+  Future<bool> requestPermission() async => grantPermission;
+
+  @override
+  Future<void> show(NotificationContent content) async => shown.add(content);
+}
+
+class FakeScheduler implements BackgroundScheduler {
+  bool scheduled = false;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<void> schedule() async => scheduled = true;
+
+  @override
+  Future<void> cancel() async => scheduled = false;
 }

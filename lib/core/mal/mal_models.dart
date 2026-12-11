@@ -82,13 +82,14 @@ class AnimeSeason implements Comparable<AnimeSeason> {
 }
 
 class RelatedAnime {
-  const RelatedAnime({required this.id, required this.title, required this.relationType});
+  const RelatedAnime({required this.id, required this.title, required this.relationType, this.imageUrl});
 
   final int id;
   final String title;
 
   /// "sequel", "prequel", "parent_story", "side_story", "spin_off"...
   final String relationType;
+  final String? imageUrl;
 }
 
 class MalAnime {
@@ -103,6 +104,8 @@ class MalAnime {
     this.startSeason,
     this.startDate,
     this.mean,
+    this.genres = const [],
+    this.members,
     this.related = const [],
   });
 
@@ -125,13 +128,20 @@ class MalAnime {
       startSeason: season == null || seasonName == null ? null : AnimeSeason(season['year'] as int, seasonName),
       startDate: json['start_date'] as String?,
       mean: (json['mean'] as num?)?.toDouble(),
+      genres: [
+        for (final genre in (json['genres'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>())
+          genre['name'] as String,
+      ],
+      members: json['num_list_users'] as int?,
       related: [
         for (final r in (json['related_anime'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>())
-          RelatedAnime(
-            id: (r['node'] as Map<String, dynamic>)['id'] as int,
-            title: (r['node'] as Map<String, dynamic>)['title'] as String,
-            relationType: r['relation_type'] as String,
-          ),
+          if (r['node'] case final Map<String, dynamic> node)
+            RelatedAnime(
+              id: node['id'] as int,
+              title: node['title'] as String,
+              relationType: r['relation_type'] as String,
+              imageUrl: (node['main_picture'] as Map<String, dynamic>?)?['medium'] as String?,
+            ),
       ],
     );
   }
@@ -150,7 +160,123 @@ class MalAnime {
   /// Puede venir incompleta: "2027", "2027-04" o "2027-04-10".
   final String? startDate;
   final double? mean;
+
+  /// En inglés, como los entrega MAL ("Action", "Slice of Life").
+  final List<String> genres;
+
+  /// Personas que lo tienen en su lista: mide la popularidad.
+  final int? members;
   final List<RelatedAnime> related;
+}
+
+/// Día y hora de emisión en Japón (JST).
+class Broadcast {
+  const Broadcast({required this.weekday, this.time});
+
+  /// 1 = lunes … 7 = domingo, como [DateTime.weekday].
+  final int weekday;
+
+  /// "01:30". MAL a veces no la tiene.
+  final String? time;
+
+  static const _days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+  static Broadcast? fromJson(Map<String, dynamic>? json) {
+    final day = _days.indexOf(json?['day_of_the_week'] as String? ?? '');
+    if (day < 0) return null;
+    return Broadcast(weekday: day + 1, time: json!['start_time'] as String?);
+  }
+
+  /// La misma emisión en la zona horaria con desfase [utcOffset] (por defecto,
+  /// la del teléfono). Puede caer en otro día: las 01:30 del domingo en Japón
+  /// son las 13:30 del sábado en Chile.
+  ({int weekday, String? time}) toLocal([Duration? utcOffset]) {
+    final parts = time?.split(':');
+    final hour = parts == null ? null : int.tryParse(parts.first);
+    if (hour == null) return (weekday: weekday, time: null);
+    final minute = parts!.length < 2 ? 0 : int.tryParse(parts[1]) ?? 0;
+
+    // El 1 de enero de 2024 fue lunes: sirve de semana de referencia.
+    final jst = DateTime.utc(2024, 1, weekday, hour, minute);
+    final local = jst.subtract(const Duration(hours: 9)).add(utcOffset ?? DateTime.now().timeZoneOffset);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return (weekday: local.weekday, time: '${two(local.hour)}:${two(local.minute)}');
+  }
+}
+
+/// Ficha completa de un anime (`GET /anime/{id}` con todos los campos útiles).
+class MalAnimeDetails {
+  const MalAnimeDetails({
+    required this.anime,
+    required this.raw,
+    this.largeImageUrl,
+    this.japaneseTitle,
+    this.synopsis,
+    this.studios = const [],
+    this.source,
+    this.rating,
+    this.episodeDuration,
+    this.endDate,
+    this.broadcast,
+    this.rank,
+    this.popularity,
+  });
+
+  factory MalAnimeDetails.fromJson(Map<String, dynamic> json) {
+    final japanese = (json['alternative_titles'] as Map<String, dynamic>?)?['ja'] as String?;
+    final duration = json['average_episode_duration'] as int?;
+    List<String> names(String key) => [
+      for (final item in (json[key] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>()) item['name'] as String,
+    ];
+
+    return MalAnimeDetails(
+      anime: MalAnime.fromJson(json),
+      raw: json,
+      largeImageUrl: (json['main_picture'] as Map<String, dynamic>?)?['large'] as String?,
+      japaneseTitle: japanese == null || japanese.isEmpty ? null : japanese,
+      synopsis: _cleanSynopsis(json['synopsis'] as String?),
+      studios: names('studios'),
+      source: json['source'] as String?,
+      rating: json['rating'] as String?,
+      episodeDuration: duration == null || duration == 0 ? null : Duration(seconds: duration),
+      endDate: json['end_date'] as String?,
+      broadcast: Broadcast.fromJson(json['broadcast'] as Map<String, dynamic>?),
+      rank: json['rank'] as int?,
+      popularity: json['popularity'] as int?,
+    );
+  }
+
+  final MalAnime anime;
+
+  /// La respuesta tal como llegó, para guardarla en la caché.
+  final Map<String, dynamic> raw;
+  final String? largeImageUrl;
+  final String? japaneseTitle;
+
+  /// En inglés: MAL no tiene sinopsis en otros idiomas.
+  final String? synopsis;
+  final List<String> studios;
+
+  /// "manga", "light_novel", "original"...
+  final String? source;
+
+  /// "g", "pg", "pg_13", "r", "r+", "rx".
+  final String? rating;
+  final Duration? episodeDuration;
+  final String? endDate;
+  final Broadcast? broadcast;
+  final int? rank;
+  final int? popularity;
+
+  List<String> get genres => anime.genres;
+  int? get members => anime.members;
+  List<RelatedAnime> get related => anime.related;
+
+  /// Quita la firma "[Written by MAL Rewrite]" y los espacios sobrantes.
+  static String? _cleanSynopsis(String? text) {
+    final clean = text?.replaceAll(RegExp(r'\s*\[Written by MAL Rewrite\]\s*$'), '').trim();
+    return clean == null || clean.isEmpty ? null : clean;
+  }
 }
 
 class MyListStatus {

@@ -20,10 +20,27 @@ class Animes extends Table {
   TextColumn get season => textEnum<Season>().nullable()();
   TextColumn get startDate => text().nullable()();
   RealColumn get mean => real().nullable()();
+
+  /// Géneros en inglés, como los entrega MAL.
+  TextColumn get genres => text().map(const _StringListConverter()).withDefault(const Constant(''))();
+
+  /// Personas que lo tienen en su lista (popularidad).
+  IntColumn get members => integer().nullable()();
   DateTimeColumn get fetchedAt => dateTime()();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Lista de textos guardada en una sola columna, separada por "|".
+class _StringListConverter extends TypeConverter<List<String>, String> {
+  const _StringListConverter();
+
+  @override
+  List<String> fromSql(String fromDb) => fromDb.isEmpty ? const [] : fromDb.split('|');
+
+  @override
+  String toSql(List<String> value) => value.join('|');
 }
 
 /// Tu lista. Es la fuente de verdad de la app: funciona igual sin cuenta.
@@ -91,6 +108,19 @@ class AnnouncementSnapshot extends Table {
   Set<Column> get primaryKey => {animeId};
 }
 
+/// Ficha completa de un anime (sinopsis, géneros, relacionados...) tal como la
+/// entrega MAL, para volver a verla sin conexión. Solo se guardan las fichas
+/// que abriste.
+@DataClassName('AnimeDetailsRow')
+class AnimeDetailsCache extends Table {
+  IntColumn get animeId => integer()();
+  TextColumn get json => text()();
+  DateTimeColumn get fetchedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {animeId};
+}
+
 class KeyValues extends Table {
   TextColumn get key => text()();
   TextColumn get value => text()();
@@ -103,15 +133,30 @@ typedef ListItem = ({AnimeRow anime, ListEntry entry});
 typedef CatalogItem = ({AnimeRow anime, ListEntry? entry});
 typedef AnnouncementItem = ({Announcement announcement, AnimeRow anime, AnimeRow? related, ListEntry? entry});
 
-@DriftDatabase(tables: [Animes, ListEntries, Announcements, AnnouncementSnapshot, KeyValues])
+@DriftDatabase(tables: [Animes, ListEntries, Announcements, AnnouncementSnapshot, AnimeDetailsCache, KeyValues])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'astrea'));
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? open());
+
+  /// La base del teléfono. Se comparte entre isolates para que la revisión
+  /// en segundo plano y la app abierta usen la misma conexión.
+  static QueryExecutor open() =>
+      driftDatabase(name: 'astrea', native: const DriftNativeOptions(shareAcrossIsolates: true));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(animeDetailsCache);
+        await m.addColumn(animes, animes.genres);
+        await m.addColumn(animes, animes.members);
+        // Para llenar géneros y popularidad: la próxima sincronización baja la
+        // lista completa y las temporadas se vuelven a pedir.
+        await (delete(keyValues)..where((k) => k.key.equals('list.lastFullSync') | k.key.like('season.%'))).go();
+      }
+    },
     beforeOpen: (details) async => customStatement('PRAGMA foreign_keys = ON'),
   );
 
@@ -124,13 +169,22 @@ class AppDatabase extends _$AppDatabase {
 
   Future<AnimeRow?> anime(int id) => (select(animes)..where((a) => a.id.equals(id))).getSingleOrNull();
 
+  Stream<AnimeRow?> watchAnime(int id) => (select(animes)..where((a) => a.id.equals(id))).watchSingleOrNull();
+
+  Future<AnimeDetailsRow?> animeDetails(int id) =>
+      (select(animeDetailsCache)..where((d) => d.animeId.equals(id))).getSingleOrNull();
+
+  Future<void> saveAnimeDetails(int id, String json, DateTime fetchedAt) => into(animeDetailsCache)
+      .insertOnConflictUpdate(AnimeDetailsCacheCompanion.insert(animeId: Value(id), json: json, fetchedAt: fetchedAt));
+
   Stream<List<CatalogItem>> watchSeason(AnimeSeason season) {
-    final query = select(animes).join([leftOuterJoin(listEntries, listEntries.animeId.equalsExp(animes.id))])
-      ..where(
-        animes.seasonYear.equals(season.year) &
-            animes.season.equalsValue(season.season) &
-            (listEntries.deleted.isNull() | listEntries.deleted.equals(false)),
-      )
+    // Lo quitado de tu lista (pendiente de sincronizar) se sigue viendo en la
+    // temporada, como no agregado.
+    final query =
+        select(animes).join([
+            leftOuterJoin(listEntries, listEntries.animeId.equalsExp(animes.id) & listEntries.deleted.equals(false)),
+          ])
+          ..where(animes.seasonYear.equals(season.year) & animes.season.equalsValue(season.season))
       ..orderBy([OrderingTerm.desc(animes.mean), OrderingTerm.asc(animes.title)]);
     return query.watch().map((rows) => [for (final r in rows) (anime: r.readTable(animes), entry: r.readTableOrNull(listEntries))]);
   }
@@ -158,6 +212,27 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteEntry(int animeId) => (delete(listEntries)..where((e) => e.animeId.equals(animeId))).go();
 
+  Future<void> deleteEntries(Iterable<int> animeIds) =>
+      (delete(listEntries)..where((e) => e.animeId.isIn(animeIds))).go();
+
+  /// Guarda animes y entradas de tu lista en una sola escritura (una página
+  /// de la sincronización): las pantallas abiertas se actualizan una vez y no
+  /// una por anime.
+  Future<void> saveListPage(Iterable<MalAnime> items, List<ListEntriesCompanion> entries, {DateTime? now}) {
+    final fetchedAt = now ?? DateTime.now();
+    return batch((b) {
+      b.insertAllOnConflictUpdate(animes, [for (final a in items) _animeCompanion(a, fetchedAt)]);
+      b.insertAllOnConflictUpdate(listEntries, entries);
+    });
+  }
+
+  /// Los animes de tu lista (para ofrecer sus géneros como filtro).
+  Future<List<AnimeRow>> listAnimes() {
+    final query = select(animes).join([innerJoin(listEntries, listEntries.animeId.equalsExp(animes.id))])
+      ..where(listEntries.deleted.equals(false));
+    return query.map((row) => row.readTable(animes)).get();
+  }
+
   Future<Set<int>> listAnimeIds() async {
     final query = selectOnly(listEntries)
       ..addColumns([listEntries.animeId])
@@ -167,24 +242,39 @@ class AppDatabase extends _$AppDatabase {
 
   // ---------------------------------------------------------------- Avisos
 
-  Stream<List<AnnouncementItem>> watchAnnouncements() {
-    final related = alias(animes, 'related');
-    final query = select(announcements).join([
+  Stream<List<AnnouncementItem>> watchAnnouncements() => _announcementItems().watch().map(_readAnnouncements);
+
+  /// Los que todavía no se vieron en la pestaña Avisos, del más nuevo al más antiguo.
+  Future<List<AnnouncementItem>> unseenAnnouncements() async =>
+      _readAnnouncements(await (_announcementItems()..where(announcements.seen.equals(false))).get());
+
+  Future<int> maxAnnouncementId() async {
+    final max = announcements.id.max();
+    return (await (selectOnly(announcements)..addColumns([max])).getSingle()).read(max) ?? 0;
+  }
+
+  static const _relatedAnimes = 'related';
+
+  JoinedSelectStatement<HasResultSet, dynamic> _announcementItems() {
+    final related = alias(animes, _relatedAnimes);
+    return select(announcements).join([
       innerJoin(animes, animes.id.equalsExp(announcements.animeId)),
       leftOuterJoin(related, related.id.equalsExp(announcements.relatedAnimeId)),
       leftOuterJoin(listEntries, listEntries.animeId.equalsExp(announcements.animeId) & listEntries.deleted.equals(false)),
     ])..orderBy([OrderingTerm.desc(announcements.createdAt), OrderingTerm.desc(announcements.id)]);
-    return query.watch().map(
-      (rows) => [
-        for (final r in rows)
-          (
-            announcement: r.readTable(announcements),
-            anime: r.readTable(animes),
-            related: r.readTableOrNull(related),
-            entry: r.readTableOrNull(listEntries),
-          ),
-      ],
-    );
+  }
+
+  List<AnnouncementItem> _readAnnouncements(List<TypedResult> rows) {
+    final related = alias(animes, _relatedAnimes);
+    return [
+      for (final r in rows)
+        (
+          announcement: r.readTable(announcements),
+          anime: r.readTable(animes),
+          related: r.readTableOrNull(related),
+          entry: r.readTableOrNull(listEntries),
+        ),
+    ];
   }
 
   Stream<int> watchUnseenAnnouncements() {
@@ -245,6 +335,8 @@ AnimesCompanion _animeCompanion(MalAnime a, DateTime fetchedAt) => AnimesCompani
   season: Value(a.startSeason?.season),
   startDate: Value(a.startDate),
   mean: Value(a.mean),
+  genres: Value(a.genres),
+  members: Value(a.members),
   fetchedAt: fetchedAt,
 );
 

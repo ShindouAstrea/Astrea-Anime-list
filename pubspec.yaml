@@ -41,6 +41,8 @@ dependencies:
   drift_flutter: ^0.3.1
   flutter_secure_storage: ^11.2.0
   flutter_web_auth_2: ^6.1.0
+  workmanager: ^0.10.10
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
@@ -54,6 +56,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   drift_dev: ^2.36.0
   build_runner: ^2.17.1
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -96,3 +100,35 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Ícono y pantalla de inicio. Las imágenes salen de tool/branding/ (ver
+# generate_branding_test.dart); tras regenerarlas:
+#   dart run flutter_launcher_icons
+#   dart run flutter_native_splash:create
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path_android: assets/branding/icon_android.png
+  image_path_ios: assets/branding/icon_ios.png
+  remove_alpha_ios: true
+  adaptive_icon_background: assets/branding/icon_background.png
+  adaptive_icon_foreground: assets/branding/icon_foreground.png
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: assets/branding/icon_monochrome.png
+
+flutter_native_splash:
+  color: "#1F5FD6"
+  background_image: assets/branding/splash_background.png
+  image: assets/branding/splash_logo.png
+  color_dark: "#0E1F4D"
+  background_image_dark: assets/branding/splash_background_dark.png
+  image_dark: assets/branding/splash_logo.png
+  # Android 12+ solo admite un color liso de fondo.
+  android_12:
+    image: assets/branding/splash_android12.png
+    color: "#1F5FD6"
+    image_dark: assets/branding/splash_android12.png
+    color_dark: "#0E1F4D"
+  android: true
+  ios: true
+  web: false

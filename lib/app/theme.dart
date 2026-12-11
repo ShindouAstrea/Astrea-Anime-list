@@ -140,6 +140,20 @@ extension ListStatusStyle on ListStatus {
   };
 }
 
+extension AiringStatusStyle on AiringStatus {
+  Color get seed => switch (this) {
+    AiringStatus.airing => const Color(0xFF2E9E4F),
+    AiringStatus.notYetAired => const Color(0xFF0B9BD8),
+    AiringStatus.finished => const Color(0xFF5F7290),
+  };
+
+  IconData get icon => switch (this) {
+    AiringStatus.airing => Icons.live_tv,
+    AiringStatus.notYetAired => Icons.schedule,
+    AiringStatus.finished => Icons.done_all,
+  };
+}
+
 extension SeasonStyle on Season {
   Color get seed => switch (this) {
     Season.winter => const Color(0xFF4FA3E0),
