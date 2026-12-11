@@ -97,11 +97,10 @@ class _NewsViewState extends State<NewsView> with AutomaticKeepAliveClientMixin 
                                 children: [
                                   for (final category in NewsCategory.values)
                                     if (category != NewsCategory.irrelevant)
-                                      FilterChip(
-                                        avatar: Icon(category.icon, color: Accent.of(context, category.seed).color),
-                                        label: Text(category.label),
-                                        showCheckmark: false,
-                                        selectedColor: Accent.of(context, category.seed).container,
+                                      AccentChoiceChip(
+                                        label: category.label,
+                                        icon: category.icon,
+                                        seed: category.seed,
                                         selected: _selected.contains(category),
                                         onSelected: (value) => setState(
                                           () => value ? _selected.add(category) : _selected.remove(category),

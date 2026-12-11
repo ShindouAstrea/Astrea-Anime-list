@@ -44,10 +44,16 @@ abstract final class AppTheme {
 
 /// Colores derivados de un tono base, ajustados al modo claro u oscuro.
 class Accent {
-  const Accent({required this.color, required this.container, required this.onContainer});
+  const Accent({required this.color, required this.onColor, required this.container, required this.onContainer});
 
-  /// Para iconos, barras de progreso y bordes.
+  /// Para iconos, barras de progreso, bordes y botones rellenos.
   final Color color;
+
+  /// Texto e iconos sobre [color].
+  final Color onColor;
+
+  /// Fondo de una barra de progreso de este color.
+  Color get track => color.withValues(alpha: 0.18);
 
   /// Fondo de chips y etiquetas.
   final Color container;
@@ -65,8 +71,47 @@ class Accent {
         brightness: brightness,
         dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
       );
-      return Accent(color: scheme.primary, container: scheme.primaryContainer, onContainer: scheme.onPrimaryContainer);
+      return Accent(
+        color: scheme.primary,
+        onColor: scheme.onPrimary,
+        container: scheme.primaryContainer,
+        onContainer: scheme.onPrimaryContainer,
+      );
     });
+  }
+}
+
+/// Chip de selección con el color de [seed]; seleccionado, usa el fondo de
+/// ese color con texto e ícono legibles encima.
+class AccentChoiceChip extends StatelessWidget {
+  const AccentChoiceChip({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.seed,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color seed;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Accent.of(context, seed);
+    return FilterChip(
+      avatar: Icon(icon, color: selected ? accent.onContainer : accent.color),
+      label: Text(label),
+      labelStyle: TextStyle(color: selected ? accent.onContainer : null),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: accent.container,
+      side: selected ? BorderSide(color: accent.container) : null,
+      onSelected: onSelected,
+    );
   }
 }
 

@@ -133,7 +133,7 @@ void main() {
     await tester.tap(find.byKey(const Key('season-picker')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Primavera'));
+    await tester.tap(find.widgetWithText(AccentChoiceChip, 'Primavera'));
     await tester.pump();
     await tester.tap(find.text('2024'));
     await tester.pump();

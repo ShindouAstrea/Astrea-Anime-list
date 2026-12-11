@@ -148,7 +148,7 @@ class _EntryTile extends StatelessWidget {
               value: total == null || total == 0 ? 0 : entry.episodesWatched / total,
               minHeight: 4,
               color: accent.color,
-              backgroundColor: accent.container,
+              backgroundColor: accent.track,
             ),
           ),
         ],
@@ -156,8 +156,8 @@ class _EntryTile extends StatelessWidget {
       trailing: canIncrement
           ? IconButton.filled(
               tooltip: 'Episodio visto',
-              style: IconButton.styleFrom(backgroundColor: accent.color, foregroundColor: theme.colorScheme.surface),
-              icon: const Text('+1', style: TextStyle(fontWeight: FontWeight.bold)),
+              style: IconButton.styleFrom(backgroundColor: accent.color),
+              icon: Text('+1', style: TextStyle(fontWeight: FontWeight.bold, color: accent.onColor)),
               onPressed: () => AppScope.of(context).list.incrementEpisode(anime.id),
             )
           : null,

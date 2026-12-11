@@ -68,12 +68,11 @@ class _SeasonPickerState extends State<SeasonPicker> {
               runSpacing: 4,
               children: [
                 for (final season in Season.values)
-                  ChoiceChip(
-                    avatar: Icon(season.icon, color: Accent.of(context, season.seed).color),
-                    label: Text(season.label),
+                  AccentChoiceChip(
+                    label: season.label,
+                    icon: season.icon,
+                    seed: season.seed,
                     selected: _season == season,
-                    showCheckmark: false,
-                    selectedColor: Accent.of(context, season.seed).container,
                     onSelected: (_) => setState(() => _season = season),
                   ),
               ],

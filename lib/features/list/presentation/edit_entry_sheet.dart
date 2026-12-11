@@ -59,12 +59,11 @@ class EditEntrySheet extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     for (final status in ListStatus.values)
-                      ChoiceChip(
-                        avatar: Icon(status.icon, color: Accent.of(context, status.seed).color),
-                        label: Text(status.label),
+                      AccentChoiceChip(
+                        label: status.label,
+                        icon: status.icon,
+                        seed: status.seed,
                         selected: entry.status == status,
-                        showCheckmark: false,
-                        selectedColor: Accent.of(context, status.seed).container,
                         onSelected: (_) => list.update(anime.id, status: status),
                       ),
                   ],
@@ -81,7 +80,7 @@ class EditEntrySheet extends StatelessWidget {
                           value: total == null ? null : entry.episodesWatched / total,
                           minHeight: 6,
                           color: Accent.of(context, entry.status.seed).color,
-                          backgroundColor: Accent.of(context, entry.status.seed).container,
+                          backgroundColor: Accent.of(context, entry.status.seed).track,
                         ),
                       ),
                     ),

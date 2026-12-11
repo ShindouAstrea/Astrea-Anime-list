@@ -107,7 +107,7 @@ class _LocalModeState extends State<_LocalMode> {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
+      child: Card.filled(
         color: scheme.secondaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -270,7 +270,7 @@ class _MissingClientId extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Card(
+      child: Card.filled(
         color: scheme.errorContainer,
         child: Padding(
           padding: const EdgeInsets.all(20),
