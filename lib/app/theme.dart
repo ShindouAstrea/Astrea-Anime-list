@@ -4,10 +4,11 @@ import '../core/db/database.dart';
 import '../core/mal/mal_models.dart';
 import '../features/news/domain/news_classifier.dart';
 
-/// Tema de la app: Material 3 con una variante de paleta más saturada que la
-/// por defecto, y colores propios para estados, temporadas y avisos.
+/// Tema de la app: Material 3 con la variante "fidelity", que mantiene el azul
+/// de la semilla en toda la paleta, y colores propios para estados, temporadas
+/// y avisos.
 abstract final class AppTheme {
-  static const seed = Color(0xFF6C4DF6); // violeta "Astrea"
+  static const seed = Color(0xFF1F5FD6); // azul "Astrea"
 
   static ThemeData light() => _build(Brightness.light);
 
@@ -17,7 +18,7 @@ abstract final class AppTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     );
     return ThemeData(
       colorScheme: scheme,
@@ -29,6 +30,11 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surfaceContainer,
         indicatorColor: scheme.primaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected) ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+          ),
+        ),
       ),
       tabBarTheme: TabBarThemeData(
         dividerColor: Colors.transparent,
@@ -122,7 +128,7 @@ extension ListStatusStyle on ListStatus {
     ListStatus.completed => const Color(0xFF2D6CDF),
     ListStatus.onHold => const Color(0xFFE0A100),
     ListStatus.dropped => const Color(0xFFD93A3A),
-    ListStatus.planToWatch => const Color(0xFF8E7CC3),
+    ListStatus.planToWatch => const Color(0xFF5F7290), // gris azulado, como el gris de MAL
   };
 
   IconData get icon => switch (this) {
@@ -152,7 +158,7 @@ extension SeasonStyle on Season {
 
 extension AnnouncementKindStyle on AnnouncementKind {
   Color get seed => switch (this) {
-    AnnouncementKind.newAnime => const Color(0xFFB03BD8),
+    AnnouncementKind.newAnime => const Color(0xFF0B9BD8),
     AnnouncementKind.sequel => const Color(0xFF1E9E7A),
     AnnouncementKind.releaseDate => const Color(0xFFF08C00),
   };

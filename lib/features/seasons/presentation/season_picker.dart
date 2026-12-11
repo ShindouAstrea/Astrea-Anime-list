@@ -61,8 +61,24 @@ class _SeasonPickerState extends State<SeasonPicker> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Ir a temporada', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Ir a temporada',
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, current),
+                  icon: const Icon(Icons.today),
+                  label: const Text('Actual'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -119,21 +135,15 @@ class _SeasonPickerState extends State<SeasonPicker> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context, current),
-                  icon: const Icon(Icons.today),
-                  label: const Text('Temporada actual'),
-                ),
-                const Spacer(),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: accent.color),
-                  onPressed: () => Navigator.pop(context, selected),
-                  icon: Icon(_season.icon),
-                  label: Text('Ver ${selected.label}'),
-                ),
-              ],
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: accent.color,
+                foregroundColor: accent.onColor,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: () => Navigator.pop(context, selected),
+              icon: Icon(_season.icon),
+              label: Text('Ver ${selected.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),

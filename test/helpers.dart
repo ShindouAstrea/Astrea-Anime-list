@@ -1,8 +1,47 @@
+import 'dart:io';
+
 import 'package:astrea_animelist/core/db/database.dart';
 import 'package:astrea_animelist/core/mal/mal_api.dart';
 import 'package:astrea_animelist/core/mal/mal_models.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Carga Roboto y los íconos de Material desde el SDK de Flutter, para que
+/// las pruebas de diseño midan el texto como en el teléfono. Sin esto, las
+/// pruebas usan una fuente de bloques bastante más ancha. Devuelve false si
+/// no encuentra el SDK.
+Future<bool> loadRealFonts(WidgetTester tester) async {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root == null) return false;
+  final dir = '$root/bin/cache/artifacts/material_fonts';
+  if (!File('$dir/roboto-regular.ttf').existsSync()) return false;
+
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final file in files) {
+      loader.addFont(File('$dir/$file').readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
+
+  await tester.runAsync(() async {
+    await load('Roboto', ['roboto-regular.ttf', 'roboto-medium.ttf', 'roboto-bold.ttf']);
+    await load('MaterialIcons', ['materialicons-regular.otf']);
+  });
+  return true;
+}
+
+/// Simula un teléfono de [width] dp de ancho con el texto agrandado en
+/// [textScale] (ajuste de accesibilidad).
+void setPhoneSize(WidgetTester tester, {required double width, double height = 780, double textScale = 1}) {
+  tester.view.physicalSize = Size(width * 3, height * 3);
+  tester.view.devicePixelRatio = 3;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
 
 /// SQLite en memoria. Los streams se cierran de forma síncrona para que no
 /// queden timers pendientes en las pruebas de widgets (tiempo simulado).

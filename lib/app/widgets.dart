@@ -51,7 +51,7 @@ class AnimeTile extends StatelessWidget {
     final theme = Theme.of(context);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      tileColor: highlighted ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45) : null,
+      tileColor: highlighted ? theme.colorScheme.primary.withValues(alpha: 0.12) : null,
       leading: Cover(url: anime.imageUrl),
       title: Text(anime.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: subtitle,

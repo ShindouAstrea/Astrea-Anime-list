@@ -85,9 +85,11 @@ class _SeasonsScreenState extends State<SeasonsScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_season.label, overflow: TextOverflow.ellipsis),
+                            Text(_season.label, maxLines: 1, overflow: TextOverflow.ellipsis),
                             Text(
                               isCurrent ? '${_season.season.months} · actual' : _season.season.months,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: accent.onContainer),
                             ),
                           ],
