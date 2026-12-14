@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_services.dart';
@@ -21,9 +23,14 @@ class SeasonsScreen extends StatefulWidget {
 }
 
 class _SeasonsScreenState extends State<SeasonsScreen> {
+  static const _viewKey = 'seasons.view';
+
   AnimeSeason _season = AnimeSeason.of(DateTime.now());
   bool _loading = false;
   late final AnimeFilterController _filter;
+
+  /// En cuadrícula de pósters en vez de lista. Se recuerda entre sesiones.
+  bool _grid = false;
 
   /// Los animes de la temporada que se está viendo, sin filtrar.
   List<CatalogItem> _seasonItems = const [];
@@ -36,7 +43,18 @@ class _SeasonsScreenState extends State<SeasonsScreen> {
       storageKey: 'filter.seasons.sort',
       db: AppScope.of(context).db,
     )..restore();
+    unawaited(_restoreView());
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _restoreView() async {
+    final grid = await AppScope.of(context).db.getValue(_viewKey) == 'grid';
+    if (mounted && grid != _grid) setState(() => _grid = grid);
+  }
+
+  void _setView({required bool grid}) {
+    setState(() => _grid = grid);
+    unawaited(AppScope.of(context).db.setValue(_viewKey, grid ? 'grid' : 'list'));
   }
 
   @override
@@ -97,19 +115,34 @@ class _SeasonsScreenState extends State<SeasonsScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(_season.season.icon, color: accent.color),
-                      const SizedBox(width: 8),
                       Flexible(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_season.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text(
-                              isCurrent ? '${_season.season.months} · actual' : _season.season.months,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: accent.onContainer),
+                            // El nombre siempre completo: si no cabe, se achica
+                            // en vez de cortarse.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(_season.label, maxLines: 1, style: const TextStyle(fontSize: 20)),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(_season.season.icon, size: 14, color: accent.onContainer),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    isCurrent ? '${_season.season.months} · actual' : _season.season.months,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall?.copyWith(color: accent.onContainer),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -192,19 +225,89 @@ class _SeasonsScreenState extends State<SeasonsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               children: [?empty == null ? null : Padding(padding: const EdgeInsets.only(top: 80), child: empty)],
             )
-          : ListView.builder(
+          : CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: items.length,
-              itemBuilder: (context, i) {
-                final (:anime, :entry) = items[i];
-                return AnimeTile(
-                  anime: anime,
-                  subtitle: AnimeFacts(anime: anime),
-                  trailing: ListStatusButton(anime: anime, entry: entry),
-                  onTap: () => AnimeDetailScreen.open(context, anime.id),
-                );
-              },
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _ViewBar(count: items.length, grid: _grid, onChanged: (grid) => _setView(grid: grid)),
+                ),
+                if (_grid)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                    sliver: SliverGrid.builder(
+                      // 3 columnas en un teléfono; más en pantallas anchas.
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 150,
+                        childAspectRatio: AnimeGridTile.aspectRatio,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: (context, i) {
+                        final (:anime, :entry) = items[i];
+                        return AnimeGridTile(
+                          anime: anime,
+                          badge: ListStatusButton(anime: anime, entry: entry, compact: true),
+                          onTap: () => AnimeDetailScreen.open(context, anime.id),
+                        );
+                      },
+                    ),
+                  )
+                else
+                  SliverList.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, i) {
+                      final (:anime, :entry) = items[i];
+                      return AnimeTile(
+                        anime: anime,
+                        subtitle: AnimeFacts(anime: anime),
+                        trailing: ListStatusButton(anime: anime, entry: entry),
+                        onTap: () => AnimeDetailScreen.open(context, anime.id),
+                      );
+                    },
+                  ),
+              ],
             ),
+    );
+  }
+}
+
+/// Cuántos animes hay y el selector entre lista y cuadrícula.
+class _ViewBar extends StatelessWidget {
+  const _ViewBar({required this.count, required this.grid, required this.onChanged});
+
+  final int count;
+  final bool grid;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              count == 1 ? '1 anime' : '$count animes',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.view_list), tooltip: 'Lista'),
+              ButtonSegment(value: true, icon: Icon(Icons.grid_view), tooltip: 'Cuadrícula'),
+            ],
+            selected: {grid},
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onSelectionChanged: (selection) => onChanged(selection.single),
+          ),
+        ],
+      ),
     );
   }
 }

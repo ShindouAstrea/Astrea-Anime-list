@@ -113,6 +113,46 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('Temporadas se puede ver en cuadrícula, y la vista elegida se recuerda', (tester) async {
+    api.fullDetailsById[10] = detailsJson(10, title: 'Sousou no Frieren', season: current);
+    await pumpApp(tester, services());
+    await tester.tap(find.text('Temporadas'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 anime'), findsOneWidget); // el video musical no cuenta
+
+    await tester.tap(find.byTooltip('Cuadrícula'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AnimeGridTile, 'Sousou no Frieren'), findsOneWidget);
+    expect(find.text('9.30'), findsOneWidget); // la nota, sobre el póster
+
+    // Se agrega y se edita desde la esquina del póster.
+    await tester.tap(find.byTooltip('Agregar a Pendientes'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Pendiente: editar en tu lista'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // que se cierre el aviso de abajo
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sousou no Frieren'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sinopsis'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Al abrir la app de nuevo sigue en cuadrícula.
+    await tester.pumpWidget(const SizedBox());
+    await pumpApp(tester, services());
+    await tester.tap(find.text('Temporadas'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AnimeGridTile), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Lista'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AnimeGridTile), findsNothing);
+    expect(find.widgetWithText(AnimeTile, 'Sousou no Frieren'), findsOneWidget);
+
+    await closeApp(tester);
+  });
+
   testWidgets('tocar un anime que no está en tu lista abre su ficha y se puede agregar desde ahí', (tester) async {
     api.fullDetailsById[10] = detailsJson(
       10,

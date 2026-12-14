@@ -10,6 +10,7 @@ import 'package:astrea_animelist/features/news/data/mal_news_feed.dart';
 import 'package:astrea_animelist/features/seasons/catalog_service.dart';
 import 'package:astrea_animelist/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -133,6 +134,9 @@ void main() {
 
         await tester.tap(find.text('Temporadas'));
         await check('Temporadas');
+        // Lo que sigue, en cuadrícula: con un anime de tu lista y uno por estrenar.
+        await tester.tap(find.byTooltip('Cuadrícula'));
+        await check('Temporadas en cuadrícula');
         // Primavera es el nombre más largo.
         for (var i = 0; i < 4 && find.text(spring.label).evaluate().isEmpty; i++) {
           await tester.tap(find.byTooltip('Temporada anterior'));
@@ -160,5 +164,46 @@ void main() {
         await db.close();
       });
     }
+  }
+
+  for (final textScale in [1.0, 1.3]) {
+    testWidgets('el nombre de la temporada se ve completo en 360 dp, texto ×$textScale', (tester) async {
+      expect(await loadRealFonts(tester), isTrue);
+      setPhoneSize(tester, width: 360, textScale: textScale);
+      final db = memoryDatabase();
+      final api = FakeMalApi();
+      await tester.pumpWidget(
+        AstreaApp(
+          services: AppServices(
+            db: db,
+            list: MyListRepository(db),
+            news: MalNewsFeed(client: MockClient((_) async => http.Response('<rss><channel></channel></rss>', 200))),
+            api: api,
+            catalog: CatalogService(db, api),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Temporadas'));
+      await tester.pumpAndSettle();
+
+      // Las cuatro estaciones; "Primavera" es el nombre más largo.
+      var season = AnimeSeason.of(DateTime.now());
+      for (var i = 0; i < 4; i++) {
+        final label = find.text(season.label);
+        expect(tester.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse, reason: season.label);
+        // Ancho en pantalla contra el del texto sin achicar.
+        final scale = tester.getRect(label).width / tester.getSize(label).width;
+        if (textScale == 1.0) expect(scale, greaterThan(0.9), reason: '${season.label} se achica a $scale');
+
+        await tester.tap(find.byTooltip('Temporada siguiente'));
+        await tester.pumpAndSettle();
+        season = season.next;
+      }
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      await db.close();
+    });
   }
 }

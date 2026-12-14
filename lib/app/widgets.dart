@@ -108,6 +108,123 @@ class AnimeTile extends StatelessWidget {
   }
 }
 
+/// Un anime como póster, para las vistas en cuadrícula: el título y sus datos
+/// van sobre la portada, la nota arriba a la izquierda y [badge] (su estado
+/// en tu lista) arriba a la derecha.
+class AnimeGridTile extends StatelessWidget {
+  const AnimeGridTile({super.key, required this.anime, this.badge, this.onTap});
+
+  /// La proporción de las portadas de MAL.
+  static const aspectRatio = 1 / 1.42;
+
+  final AnimeRow anime;
+  final Widget? badge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final facts = [
+      if (anime.mediaType case final type?) mediaTypeLabel(type),
+      if (anime.numEpisodes case final episodes?) '$episodes ep',
+      if (anime.airingStatus == AiringStatus.notYetAired)
+        switch (anime.startDate) {
+          final date? => formatMalDate(date),
+          null => 'Sin fecha',
+        },
+    ].join(' · ');
+
+    // La portada y el degradado son Ink: así el efecto al tocar se ve encima.
+    return Material(
+      color: scheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (anime.imageUrl case final url?)
+              Ink.image(image: NetworkImage(url), fit: BoxFit.cover, onImageError: (_, _) {})
+            else
+              Align(
+                alignment: const Alignment(0, -0.4),
+                child: Icon(Icons.movie_outlined, size: 32, color: scheme.onSecondaryContainer),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Ink(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0xB3000000), Color(0xE6000000)],
+                    stops: [0, 0.45, 1],
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(8, 28, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      anime.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(color: Colors.white, height: 1.2),
+                    ),
+                    if (facts.isNotEmpty)
+                      Text(
+                        facts,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(color: Colors.white70),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (anime.mean case final mean?) Positioned(top: 6, left: 6, child: _ScorePill(mean)),
+            if (badge case final badge?) Positioned(top: 4, right: 4, child: badge),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScorePill extends StatelessWidget {
+  const _ScorePill(this.mean);
+
+  final double mean;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(10)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.star_rounded, size: 14, color: AnimeFacts.starColor),
+            const SizedBox(width: 2),
+            Text(
+              mean.toStringAsFixed(2),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class Cover extends StatelessWidget {
   const Cover({super.key, required this.url, this.width = 44});
 
