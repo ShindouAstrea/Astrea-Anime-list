@@ -172,6 +172,26 @@ void main() {
       expect(result.updatedAt, DateTime.utc(2026, 12, 11, 12));
     });
 
+    test('borrar de tu lista acepta el `[]` con que responde MAL', () async {
+      final auth = MalAuth(
+        clientId: 'c',
+        redirectUri: redirect,
+        store: MemoryTokenStore(
+          MalToken(accessToken: 'token', refreshToken: 'r', expiresAt: DateTime.now().add(const Duration(days: 10))),
+        ),
+        browser: (_, _) async => fail('no debe abrir el navegador'),
+        client: MockClient((_) async => fail('no debe renovar el token')),
+      );
+      await auth.load();
+
+      final client = api((request) async {
+        expect(request.method, 'DELETE');
+        expect(request.url.path, '/v2/anime/7/my_list_status');
+        return json([]);
+      }, auth: auth);
+      await client.deleteMyListStatus(7);
+    });
+
     test('los errores de MAL llegan como MalApiException', () async {
       final client = api((_) async => json({'error': 'too_many_requests', 'message': ''}, 429));
       await expectLater(

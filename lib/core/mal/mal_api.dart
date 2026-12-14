@@ -151,7 +151,13 @@ class MalApi {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw MalApiException(response.statusCode, _errorMessage(text));
     }
-    return text.isEmpty ? const {} : jsonDecode(text) as Map<String, dynamic>;
+    return switch (text.isEmpty ? null : jsonDecode(text)) {
+      final Map<String, dynamic> json => json,
+      // MAL responde `[]` (no `{}`) cuando no tiene nada que devolver, p. ej.
+      // al borrar un anime de tu lista.
+      null || [] => const {},
+      _ => throw MalApiException(response.statusCode, 'respuesta inesperada de $method $path'),
+    };
   }
 
   Future<http.BaseRequest> _request(String method, Uri uri, Map<String, String>? body, bool requireAuth) async {
