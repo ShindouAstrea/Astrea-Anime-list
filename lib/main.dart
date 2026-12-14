@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app/app_services.dart';
 import 'app/theme.dart';
 import 'features/announcements/presentation/announcements_screen.dart';
+import 'features/details/presentation/anime_detail_screen.dart';
 import 'features/list/presentation/my_list_screen.dart';
 import 'features/seasons/presentation/seasons_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -60,16 +61,29 @@ class _HomeShellState extends State<HomeShell> {
     _services = AppScope.of(context);
     // La app se abrió tocando una notificación.
     if (_services.openAnnouncements.take()) _index = _announcementsTab;
+    if (_services.openAnime.isPending) WidgetsBinding.instance.addPostFrameCallback((_) => _onOpenAnime());
     _services.openAnnouncements.addListener(_onOpenAnnouncements);
+    _services.openAnime.addListener(_onOpenAnime);
     unawaited(_services.refreshInBackground());
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_services.refreshInBackground()));
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_services.refreshInBackground()),
+      onHide: () => unawaited(_services.refreshEpisodeAlerts()),
+    );
   }
 
   @override
   void dispose() {
     _services.openAnnouncements.removeListener(_onOpenAnnouncements);
+    _services.openAnime.removeListener(_onOpenAnime);
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _onOpenAnime() {
+    final animeId = _services.openAnime.take();
+    if (animeId == null || !mounted) return;
+    final navigator = Navigator.of(context)..popUntil((route) => route.isFirst);
+    unawaited(AnimeDetailScreen.push(navigator, animeId));
   }
 
   void _onOpenAnnouncements() {

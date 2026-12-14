@@ -233,6 +233,18 @@ class AppDatabase extends _$AppDatabase {
     return query.map((row) => row.readTable(animes)).get();
   }
 
+  /// Los animes de tu lista en [status] que no han terminado de emitirse (o
+  /// que no se sabe), para los avisos de episodios.
+  Future<List<ListItem>> unfinishedListItems(ListStatus status) {
+    final query = select(listEntries).join([innerJoin(animes, animes.id.equalsExp(listEntries.animeId))])
+      ..where(
+        listEntries.status.equalsValue(status) &
+            listEntries.deleted.equals(false) &
+            (animes.airingStatus.isNull() | animes.airingStatus.equalsValue(AiringStatus.finished).not()),
+      );
+    return query.map((r) => (anime: r.readTable(animes), entry: r.readTable(listEntries))).get();
+  }
+
   Future<Set<int>> listAnimeIds() async {
     final query = selectOnly(listEntries)
       ..addColumns([listEntries.animeId])
@@ -317,6 +329,13 @@ class AppDatabase extends _$AppDatabase {
   Future<void> setValue(String key, String? value) => value == null
       ? (delete(keyValues)..where((k) => k.key.equals(key))).go()
       : into(keyValues).insertOnConflictUpdate(KeyValuesCompanion.insert(key: key, value: value));
+
+  Future<bool> hasValuesWithPrefix(String prefix) async =>
+      (await (select(keyValues)
+                ..where((k) => k.key.like('$prefix%'))
+                ..limit(1))
+              .get())
+          .isNotEmpty;
 
   Future<DateTime?> getDate(String key) async => DateTime.tryParse(await getValue(key) ?? '');
 

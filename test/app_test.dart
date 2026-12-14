@@ -10,6 +10,7 @@ import 'package:astrea_animelist/features/list/list_sync_service.dart';
 import 'package:astrea_animelist/features/list/my_list_repository.dart';
 import 'package:astrea_animelist/features/news/data/mal_news_feed.dart';
 import 'package:astrea_animelist/features/notifications/announcement_notifications.dart';
+import 'package:astrea_animelist/features/notifications/episode_alerts.dart';
 import 'package:astrea_animelist/features/seasons/catalog_service.dart';
 import 'package:astrea_animelist/main.dart';
 import 'package:flutter/material.dart';
@@ -39,7 +40,7 @@ void main() {
       ];
   });
 
-  AppServices services({bool withMal = true, AnnouncementNotifications? notifications}) {
+  AppServices services({bool withMal = true, AnnouncementNotifications? notifications, EpisodeAlerts? episodeAlerts}) {
     final news = MalNewsFeed(client: MockClient((_) async => http.Response('<rss><channel></channel></rss>', 200)));
     final list = MyListRepository(db);
     if (!withMal) return AppServices(db: db, list: list, news: news);
@@ -58,6 +59,7 @@ void main() {
       announcements: AnnouncementService(db, api),
       catalog: CatalogService(db, api),
       notifications: notifications,
+      episodeAlerts: episodeAlerts,
       streaming: StreamingLinksService(db, client: aniList),
     );
   }
@@ -285,6 +287,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Detectados'), findsOneWidget);
     expect(find.byType(BackButton), findsNothing);
+
+    await closeApp(tester);
+  });
+
+  testWidgets('los avisos de episodios se activan en Ajustes y al tocar uno se abre la ficha', (tester) async {
+    final schedule = FakeAniListSchedule();
+    final app = services(
+      episodeAlerts: EpisodeAlerts(
+        db,
+        notifier: FakeEpisodeNotifier(),
+        scheduler: FakeScheduler(),
+        schedule: schedule.client(),
+      ),
+    );
+    api.fullDetailsById[10] = detailsJson(10, title: 'Sousou no Frieren', season: current);
+    await pumpApp(tester, app);
+
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Episodios nuevos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Animes terminados'));
+    await tester.pumpAndSettle();
+    expect((app.episodeAlerts.episodes, app.episodeAlerts.finished), (true, true));
+
+    // Tocar la notificación abre la ficha de ese anime, desde cualquier pestaña.
+    app.openAnime.request(10);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Sousou no Frieren'), findsOneWidget);
 
     await closeApp(tester);
   });

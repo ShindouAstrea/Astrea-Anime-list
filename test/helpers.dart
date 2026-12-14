@@ -4,11 +4,15 @@ import 'dart:io';
 import 'package:astrea_animelist/core/db/database.dart';
 import 'package:astrea_animelist/core/mal/mal_api.dart';
 import 'package:astrea_animelist/core/mal/mal_models.dart';
+import 'package:astrea_animelist/features/notifications/airing_schedule.dart';
 import 'package:astrea_animelist/features/notifications/announcement_notifications.dart';
+import 'package:astrea_animelist/features/notifications/episode_alerts.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// Carga Roboto y los íconos de Material desde el SDK de Flutter, para que
 /// las pruebas de diseño midan el texto como en el teléfono. Sin esto, las
@@ -221,6 +225,85 @@ class FakeNotifier implements Notifier {
 
   @override
   Future<void> show(NotificationContent content) async => shown.add(content);
+}
+
+/// Notificaciones de episodios falsas. Como en Android, lo programado queda
+/// pendiente hasta su hora ([deliverUntil]) y mostrar una no cancela la
+/// programada con el mismo id.
+class FakeEpisodeNotifier implements EpisodeNotifier {
+  bool grantPermission = true;
+  final Map<int, EpisodeAlert> scheduled = {};
+  final List<EpisodeAlert> shown = [];
+  int scheduleCalls = 0;
+
+  @override
+  Future<bool> requestPermission() async => grantPermission;
+
+  @override
+  Future<List<({int id, String? payload})>> pendingAlerts() async => [
+    for (final alert in scheduled.values) (id: alert.id, payload: alert.payload),
+  ];
+
+  @override
+  Future<void> scheduleAlert(EpisodeAlert alert) async {
+    scheduleCalls++;
+    scheduled[alert.id] = alert;
+  }
+
+  @override
+  Future<void> showAlert(EpisodeAlert alert) async => shown.add(alert);
+
+  @override
+  Future<void> cancelAlert(int id) async => scheduled.remove(id);
+
+  /// Muestra lo programado hasta [now].
+  void deliverUntil(DateTime now) {
+    final due = scheduled.values.where((alert) => !alert.at.isAfter(now)).toList();
+    for (final alert in due) {
+      scheduled.remove(alert.id);
+      shown.add(alert);
+    }
+  }
+}
+
+/// AniList falso para el calendario: responde con lo que hay en [media] para
+/// los IDs de MAL que se le piden.
+class FakeAniListSchedule {
+  final Map<int, Map<String, dynamic>> media = {};
+  int requests = 0;
+
+  /// Si no es null, AniList responde con este error.
+  int? failWith;
+
+  void set(int malId, {String status = 'RELEASING', int? episodes = 12, List<(int, DateTime)> upcoming = const []}) =>
+      media[malId] = {
+        'idMal': malId,
+        'status': status,
+        'episodes': episodes,
+        'airingSchedule': {
+          'nodes': [
+            for (final (episode, at) in upcoming) {'episode': episode, 'airingAt': at.millisecondsSinceEpoch ~/ 1000},
+          ],
+        },
+      };
+
+  AiringScheduleClient client() => AiringScheduleClient(
+    client: MockClient((request) async {
+      requests++;
+      if (failWith case final status?) return http.Response('error', status);
+      final ids = (jsonDecode(request.body) as Map<String, dynamic>)['variables']['ids'] as List<dynamic>;
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'Page': {
+              'media': [for (final id in ids) ?media[id]],
+            },
+          },
+        }),
+        200,
+      );
+    }),
+  );
 }
 
 class FakeScheduler implements BackgroundScheduler {

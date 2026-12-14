@@ -36,6 +36,44 @@ abstract interface class BackgroundScheduler {
 
 typedef NotificationContent = ({String title, String body, List<String> lines});
 
+const _backgroundPrefix = 'background.';
+
+/// La revisión en segundo plano la usan los avisos de anuncios y los de
+/// episodios: queda programada mientras alguno la necesite. Cada uno marca en
+/// la base si la necesita, así ninguno la cancela mientras el otro la usa.
+Future<void> setBackgroundNeed(
+  AppDatabase db,
+  BackgroundScheduler scheduler,
+  String name, {
+  required bool needed,
+}) async {
+  await db.setValue('$_backgroundPrefix$name', needed ? 'true' : null);
+  if (await db.hasValuesWithPrefix(_backgroundPrefix)) {
+    await scheduler.schedule();
+  } else {
+    await scheduler.cancel();
+  }
+}
+
+/// Pedido de abrir la ficha de un anime, al tocar una notificación de episodios.
+class OpenAnimeRequest extends ChangeNotifier {
+  int? _animeId;
+
+  bool get isPending => _animeId != null;
+
+  void request(int animeId) {
+    _animeId = animeId;
+    notifyListeners();
+  }
+
+  /// Devuelve el anime pedido, si había, y da el pedido por atendido.
+  int? take() {
+    final animeId = _animeId;
+    _animeId = null;
+    return animeId;
+  }
+}
+
 /// Pedido de abrir la pestaña Avisos, al tocar una notificación.
 class OpenAnnouncementsRequest extends ChangeNotifier {
   bool _pending = false;
@@ -77,6 +115,7 @@ class AnnouncementNotifications extends ValueNotifier<NotificationMode> {
 
   static const modeKey = 'notifications.mode';
   static const cursorKey = 'notifications.lastAnnouncementId';
+  static const _backgroundNeed = 'announcements';
 
   final AppDatabase _db;
   final Notifier _notifier;
@@ -90,7 +129,9 @@ class AnnouncementNotifications extends ValueNotifier<NotificationMode> {
     required BackgroundScheduler scheduler,
   }) async {
     final mode = scheduler.isSupported ? NotificationMode.parse(await db.getValue(modeKey)) : NotificationMode.off;
-    if (mode != NotificationMode.off) await scheduler.schedule();
+    if (scheduler.isSupported) {
+      await setBackgroundNeed(db, scheduler, _backgroundNeed, needed: mode != NotificationMode.off);
+    }
     return AnnouncementNotifications(db, notifier: notifier, scheduler: scheduler, mode: mode);
   }
 
@@ -103,12 +144,8 @@ class AnnouncementNotifications extends ValueNotifier<NotificationMode> {
   /// nada y devuelve false.
   Future<bool> select(NotificationMode mode) async {
     if (mode != NotificationMode.off && !await _notifier.requestPermission()) return false;
-    if (mode == NotificationMode.off) {
-      await _scheduler.cancel();
-    } else {
-      await markAllNotified(); // lo anterior ya se puede ver en Avisos
-      await _scheduler.schedule();
-    }
+    if (mode != NotificationMode.off) await markAllNotified(); // lo anterior ya se puede ver en Avisos
+    await setBackgroundNeed(_db, _scheduler, _backgroundNeed, needed: mode != NotificationMode.off);
     await _db.setValue(modeKey, mode.name);
     value = mode;
     return true;

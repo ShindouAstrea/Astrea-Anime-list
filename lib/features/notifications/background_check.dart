@@ -8,6 +8,7 @@ import '../../core/db/database.dart';
 import '../../core/mal/mal_api.dart';
 import '../announcements/announcement_service.dart';
 import 'announcement_notifications.dart';
+import 'episode_alerts.dart';
 import 'local_notifier.dart';
 
 const _task = 'astrea.announcements';
@@ -22,13 +23,24 @@ void callbackDispatcher() {
     try {
       final notifier = LocalNotifier();
       await notifier.initialize();
-      // Solo datos públicos: sin token, para no renovarlo a la vez que la app.
-      final api = MalApi(clientId: AppConfig.malClientId);
-      final found = await checkAnnouncementsInBackground(
-        announcements: AnnouncementService(db, api),
-        notifications: AnnouncementNotifications(db, notifier: notifier, scheduler: const WorkmanagerScheduler()),
-      );
-      debugPrint('Revisión en segundo plano: $found avisos nuevos.');
+      // Una revisión no impide la otra si falla.
+      try {
+        // Solo datos públicos: sin token, para no renovarlo a la vez que la app.
+        final api = MalApi(clientId: AppConfig.malClientId);
+        final found = await checkAnnouncementsInBackground(
+          announcements: AnnouncementService(db, api),
+          notifications: AnnouncementNotifications(db, notifier: notifier, scheduler: const WorkmanagerScheduler()),
+        );
+        debugPrint('Revisión en segundo plano: $found avisos nuevos.');
+      } catch (e, stack) {
+        debugPrint('La revisión de anuncios en segundo plano falló: $e\n$stack');
+      }
+      try {
+        final alerts = await EpisodeAlerts.fromDb(db, notifier: notifier, scheduler: const WorkmanagerScheduler());
+        if (alerts.isActive) debugPrint('Avisos de episodios: ${await alerts.refresh()} programados o mostrados.');
+      } catch (e, stack) {
+        debugPrint('La revisión de episodios en segundo plano falló: $e\n$stack');
+      }
     } catch (e, stack) {
       debugPrint('La revisión en segundo plano falló: $e\n$stack');
     } finally {
@@ -46,7 +58,8 @@ class WorkmanagerScheduler implements BackgroundScheduler {
   const WorkmanagerScheduler();
 
   /// Cada cuánto se revisa. MAL solo se consulta si la última revisión
-  /// tiene más de 12 h ([AnnouncementService.minInterval]).
+  /// tiene más de 12 h ([AnnouncementService.minInterval]); AniList, para
+  /// los episodios, cada vez.
   static const frequency = Duration(hours: 6);
 
   static Future<void> initialize() async {

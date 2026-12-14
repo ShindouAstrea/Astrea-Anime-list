@@ -24,6 +24,11 @@ class SettingsScreen extends StatelessWidget {
           const _ThemeModeSelector(),
           const SizedBox(height: 8),
           const Divider(),
+          if (services.episodeAlerts.isSupported) ...[
+            const _SectionHeader('Notificaciones de episodios'),
+            const _EpisodeAlertsSwitches(),
+            const Divider(),
+          ],
           if (services.notifications.isSupported) ...[
             const _SectionHeader('Notificaciones de avisos'),
             const _NotificationsSelector(),
@@ -115,6 +120,54 @@ class _NotificationsSelector extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _EpisodeAlertsSwitches extends StatelessWidget {
+  const _EpisodeAlertsSwitches();
+
+  static Future<void> _change(BuildContext context, Future<bool> Function() change) async {
+    if (!await change() && context.mounted) {
+      showMessage(context, 'Sin permiso para notificar. Actívalo en los ajustes de Android para esta app.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final alerts = AppScope.of(context).episodeAlerts;
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: alerts,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.play_circle_outline),
+            title: const Text('Episodios nuevos'),
+            subtitle: const Text('De los animes que estás viendo, a la hora en que se emiten en Japón.'),
+            value: alerts.episodes,
+            onChanged: (enabled) => _change(context, () => alerts.setEpisodes(enabled)),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.done_all),
+            title: const Text('Animes terminados'),
+            subtitle: const Text(
+              'Cuando termina de emitirse un anime que tienes en Pendiente: ya puedes verlo completo.',
+            ),
+            value: alerts.finished,
+            onChanged: (enabled) => _change(context, () => alerts.setFinished(enabled)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              'Horarios según AniList. En Crunchyroll y otras plataformas el episodio suele aparecer '
+              'poco después de emitirse en Japón.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }
