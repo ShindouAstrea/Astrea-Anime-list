@@ -114,6 +114,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                             child: _Genres(genres: genres),
                           ),
+                        ?_continuity(),
                         ?_synopsis(),
                         _Section(key: const ValueKey('watch'), title: 'Dónde verlo', child: _WhereToWatch(anime: anime)),
                         _Section(key: const ValueKey('list'), title: 'Mi lista', child: _MyListSection(anime: anime)),
@@ -143,6 +144,50 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
       icon: Icons.cloud_off,
       text: 'No se pudo cargar la ficha: ${describeError(_error!)}',
       action: FilledButton.tonal(onPressed: _load, child: const Text('Reintentar')),
+    );
+  }
+
+  /// Si es secuela o precuela de otro anime. Va arriba para saber de entrada
+  /// si conviene ver otro antes.
+  Widget? _continuity() {
+    final related = [
+      for (final type in continuityLabels.keys)
+        for (final r in _details?.related ?? const <RelatedAnime>[])
+          if (r.relationType == type) r,
+    ];
+    if (related.isEmpty) return null;
+
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (final r in related)
+              ListTile(
+                leading: Cover(url: r.imageUrl, width: 32),
+                title: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${continuityLabels[r.relationType]} ',
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                      TextSpan(text: r.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => AnimeDetailScreen.open(context, r.id),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -176,7 +221,8 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
     );
   }
 
-  /// Información de emisión y relacionados (necesitan la ficha completa).
+  /// Información de emisión y los demás relacionados (necesitan la ficha
+  /// completa). La precuela y la secuela ya se muestran arriba.
   List<Widget> _moreSections(AnimeRow anime) {
     final details = _details;
     if (details == null) return const [];

@@ -48,10 +48,15 @@ const _ratings = {
 
 String ratingLabel(String rating) => _ratings[rating] ?? rating.toUpperCase();
 
-/// Relaciones entre animes, en el orden en que se muestran.
+/// Qué es *este* anime respecto de su precuela o su secuela. MAL dice qué es
+/// el otro: si el relacionado es su "prequel", este anime es su secuela.
+const continuityLabels = {
+  'prequel': 'Secuela de',
+  'sequel': 'Precuela de',
+};
+
+/// Las demás relaciones entre animes, en el orden en que se muestran.
 const relationLabels = {
-  'prequel': 'Precuela',
-  'sequel': 'Secuela',
   'parent_story': 'Historia principal',
   'full_story': 'Historia completa',
   'side_story': 'Historia paralela',

@@ -164,6 +164,48 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('la ficha dice arriba de qué anime es secuela y de cuál es precuela', (tester) async {
+    api.fullDetailsById[10] = detailsJson(
+      10,
+      title: 'Sousou no Frieren',
+      season: current,
+      related: const [
+        (99, 'Sousou no Frieren: Marumaru no Mahou', 'side_story'),
+        (12, 'Sousou no Frieren 2nd Season', 'sequel'),
+        (5, 'Frieren: Prólogo', 'prequel'),
+      ],
+    );
+    api.fullDetailsById[12] = detailsJson(12, title: 'Sousou no Frieren 2nd Season');
+    await pumpApp(tester, services());
+
+    await tester.tap(find.text('Temporadas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sousou no Frieren'));
+    await tester.pumpAndSettle();
+
+    // Visible sin bajar, antes de la sinopsis, y desde el punto de vista de este anime.
+    final prequel = find.text('Secuela de Frieren: Prólogo');
+    final sequel = find.text('Precuela de Sousou no Frieren 2nd Season');
+    expect(prequel.hitTestable(), findsOneWidget);
+    expect(sequel.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(prequel).dy, lessThan(tester.getTopLeft(sequel).dy));
+    expect(tester.getTopLeft(sequel).dy, lessThan(tester.getTopLeft(find.textContaining('la maga elfa Frieren')).dy));
+
+    // Abajo, en Relacionados, quedan solo las otras relaciones.
+    await scrollTo(tester, 'Historia paralela');
+    expect(find.text('Precuela'), findsNothing);
+    expect(find.text('Secuela'), findsNothing);
+
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(sequel);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Sousou no Frieren 2nd Season'), findsOneWidget);
+    expect(api.calls, contains('fullDetails:12'));
+
+    await closeApp(tester);
+  });
+
   testWidgets('mientras se sincroniza no parpadean el botón Agregar ni la sección Mi lista de la ficha', (tester) async {
     api.fullDetailsById[10] = detailsJson(10, title: 'Sousou no Frieren', season: current);
     await pumpApp(tester, services());
